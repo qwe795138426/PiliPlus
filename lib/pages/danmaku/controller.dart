@@ -61,6 +61,7 @@ class PlDanmakuController {
   void handleDanmaku(List<DanmakuElem> elems) {
     if (elems.isEmpty) return;
     final uniques = HashMap<String, DanmakuElem>();
+    final validElems = List<DanmakuElem>.empty(growable: true);
 
     final filters = _plPlayerController.filters;
     final shouldFilter = filters.count != 0;
@@ -87,6 +88,12 @@ class PlDanmakuController {
 
       final int pos = element.progress ~/ 100; //每0.1秒存储一次
       (_dmSegMap[pos] ??= []).add(element);
+      validElems.add(element);
+    }
+
+    // 弹幕时间点跳过：将实际入库的弹幕交给页面控制器解析
+    if (validElems.isNotEmpty) {
+      _plPlayerController.onDanmakuLoaded?.call(validElems);
     }
   }
 

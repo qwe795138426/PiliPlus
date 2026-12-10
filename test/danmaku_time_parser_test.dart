@@ -1,0 +1,73 @@
+import 'package:PiliPlus/utils/danmaku_time_parser.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('parseTime（绝对时间，对齐插件 danmakusUtils.ts）', () {
+    test('分:秒', () {
+      expect(parseTime('前方高能 03:24 注意躲避'), 204);
+      expect(parseTime('03:24'), 204);
+      expect(parseTime('3:24'), 204);
+    });
+
+    test('时:分:秒', () {
+      expect(parseTime('1:23:45'), 5025);
+      expect(parseTime('1小时2分3秒'), 3723);
+      expect(parseTime('1h2m3s'), 3723);
+    });
+
+    test('纯秒', () {
+      expect(parseTime('45秒'), 45);
+      expect(parseTime('45s'), 45);
+    });
+
+    test('「整」须跟在分钟/小时后', () {
+      expect(parseTime('3分整'), 180);
+      expect(parseTime('整'), isNull);
+    });
+
+    test('「12:」无秒位时无效（对齐原版），「12:0」按分钟理解', () {
+      expect(parseTime('12:'), isNull);
+      expect(parseTime('12:0'), 720);
+    });
+
+    test('无时间', () {
+      expect(parseTime('前方高能预警'), isNull);
+      expect(parseTime('三连了'), isNull);
+      expect(parseTime(''), isNull);
+    });
+  });
+
+  group('parseChineseNumber（与原版一致，无百位规则）', () {
+    test('样例', () {
+      expect(parseChineseNumber('一'), '1');
+      expect(parseChineseNumber('十二'), '12');
+      expect(parseChineseNumber('二十'), '20');
+      expect(parseChineseNumber('二十一'), '21');
+      expect(parseChineseNumber('一百'), '');
+    });
+
+    test('「两」', () {
+      expect(parseChineseNumber('两'), '2');
+    });
+  });
+
+  group('parseTargetTimeFromDanmaku', () {
+    test('中文数字时间', () {
+      expect(parseTargetTimeFromDanmaku('前方高能十二分三十四秒', 0), 754);
+      expect(parseTargetTimeFromDanmaku('高能两分整', 0), 120);
+      expect(parseTargetTimeFromDanmaku('三分钟整', 0), 180);
+    });
+
+    test('偏移量（「向右x下」= 当前时间 + x*5 秒）', () {
+      expect(parseTargetTimeFromDanmaku('向右2下', 100), 110);
+      expect(parseTargetTimeFromDanmaku('右滑4次', 60), 80);
+      expect(parseTargetTimeFromDanmaku('👉3', 200), 215);
+      expect(parseTargetTimeFromDanmaku('3下', 100), 115);
+    });
+
+    test('无法解析', () {
+      expect(parseTargetTimeFromDanmaku('哈哈哈哈', 10), isNull);
+      expect(parseTargetTimeFromDanmaku('一百二十秒', 0), isNull);
+    });
+  });
+}

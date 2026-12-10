@@ -213,6 +213,7 @@ abstract final class SettingBoxKey {
       dafeiyuPromoEnabled = 'dafeiyuPromoEnabled',
       dafeiyuPromoMinMatches = 'dafeiyuPromoMinMatches',
       blockServer = 'blockServer',
+      danmakuSkipType = 'danmakuSkipType',
       blockTrack = 'blockTrack';
 
   static const String enableShowDanmaku = 'enableShowDanmaku',

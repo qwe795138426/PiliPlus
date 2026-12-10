@@ -22,6 +22,7 @@ import 'package:PiliPlus/models/common/sponsor_block/action_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/post_segment_model.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_model.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
+import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/common/video/source_type.dart';
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
@@ -401,6 +402,8 @@ class VideoDetailController extends GetxController
   void onInit() {
     super.onInit();
     args = Get.arguments;
+    // 弹幕时间点跳过（Re:BilibiliSponsorBlock danmakuSkip 移植）
+    plPlayerController.onDanmakuLoaded = addDanmakuSegments;
     videoType = args['videoType'];
     if (videoType == VideoType.pgc) {
       if (!isLoginVideo) {
@@ -615,7 +618,9 @@ class VideoDetailController extends GetxController
               padding: const .symmetric(horizontal: 8, vertical: 4),
               fontSize: 14,
               text: item is SegmentModel
-                  ? '跳过: ${item.segmentType.shortTitle}'
+                  ? item.isDanmaku
+                        ? '跳过: 弹幕指向片段'
+                        : '跳过: ${item.segmentType.shortTitle}'
                   : '上次看到第${(item as int) + 1}P，点击跳转',
               onTap: (_) {
                 if (item is int) {
@@ -1291,6 +1296,7 @@ class VideoDetailController extends GetxController
 
   @override
   void onClose() {
+    plPlayerController.onDanmakuLoaded = null;
     cid.close();
     if (isFileSource) {
       cacheLocalProgress();
@@ -1325,8 +1331,8 @@ class VideoDetailController extends GetxController
     vttSubtitlesIndex.value = -1;
     vttSubtitles.clear();
 
-    // sponsor block
-    if (blockConfig.enableBlock) {
+    // sponsor block（含弹幕时间点片段：即使 SB 关闭，弹幕跳过开启时也需清理）
+    if (blockConfig.enableBlock || danmakuSkipType != SkipType.disable) {
       resetBlock();
     }
 

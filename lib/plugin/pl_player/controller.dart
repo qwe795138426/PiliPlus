@@ -8,6 +8,7 @@ import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/grpc/bilibili/community/service/dm/v1.pb.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/models/common/audio_normalization.dart';
@@ -414,6 +415,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   DanmakuController<DanmakuExtra>? danmakuController;
   bool showDanmaku = true;
   Set<int> dmState = <int>{};
+
+  /// 弹幕批次加载完成回调（含本批实际入库的弹幕）。
+  /// 由持页控制器（如 VideoDetailController）注入，
+  /// 用于弹幕时间点跳过（Re:BilibiliSponsorBlock danmakuSkip 移植）。
+  void Function(List<DanmakuElem> elems)? onDanmakuLoaded;
+
   late final mergeDanmaku = Pref.mergeDanmaku;
   late final String midHash = getCrc32(
     ascii.encode(Accounts.main.mid.toString()),

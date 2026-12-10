@@ -10,12 +10,17 @@ class SegmentModel implements Comparable<SegmentModel> {
     required this.segmentType,
     required this.segment,
     required this.skipType,
+    this.isDanmaku = false,
   });
   final String uuid;
   final SegmentType segmentType;
   final (int, int) segment;
   final SkipType skipType;
   bool hasSkipped = false;
+
+  /// 是否为弹幕时间点片段（Re:BilibiliSponsorBlock danmakuSkip 移植）。
+  /// 此类片段非服务器数据，不参与投票/上报。
+  final bool isDanmaku;
 
   factory SegmentModel.fromItemModel(
     SegmentItemModel model,

@@ -40,6 +40,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   final _textController = TextEditingController();
   double _blockLimit = Pref.blockLimit;
   final _blockSettings = Pref.blockSettings;
+  late final _danmakuSkipType = Pref.danmakuSkipType.obs;
   final List<Color> _blockColor = Pref.blockColor;
   String _userId = Pref.blockUserID;
   bool _blockToast = Pref.blockToast;
@@ -546,6 +547,10 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
           ),
           dividerL,
           SliverToBoxAdapter(
+            child: _danmakuSkipItem(theme, titleStyle, subTitleStyle),
+          ),
+          sliverDivider,
+          SliverToBoxAdapter(
             child: _userIdItem(theme, titleStyle, subTitleStyle),
           ),
           sliverDivider,
@@ -562,6 +567,56 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
           ),
         ],
       ),
+    );
+  }
+
+  // 弹幕时间点跳过（Re:BilibiliSponsorBlock danmakuSkip 移植）
+  Widget _danmakuSkipItem(
+    ThemeData theme,
+    TextStyle titleStyle,
+    TextStyle subTitleStyle,
+  ) {
+    return Obx(
+      () {
+        final current = SkipType.values.byName(_danmakuSkipType.value);
+        return ListTile(
+          dense: true,
+          title: Text('弹幕时间点跳过', style: titleStyle),
+          subtitle: Text(
+            '识别弹幕中的时间点（如“前方高能 03:24”“向右3下”），'
+            '到点后跳转。来源：Re:BilibiliSponsorBlock 插件',
+            style: subTitleStyle,
+          ),
+          trailing: PopupMenuButton<SkipType>(
+            initialValue: current,
+            onSelected: (e) {
+              _danmakuSkipType.value = e.name;
+              Pref.setDanmakuSkipType(e.name);
+            },
+            itemBuilder: (context) => SkipType.values
+                .map(
+                  (item) => PopupMenuItem<SkipType>(
+                    value: item,
+                    child: Text(item.label),
+                  ),
+                )
+                .toList(),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                current.label,
+                style: TextStyle(
+                  height: 1,
+                  fontSize: 14,
+                  color: current == SkipType.disable
+                      ? theme.colorScheme.outline.withValues(alpha: 0.7)
+                      : theme.colorScheme.secondary,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 

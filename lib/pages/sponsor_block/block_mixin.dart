@@ -3,12 +3,14 @@ import 'dart:math' as math;
 
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/segment_progress_bar.dart';
+import 'package:PiliPlus/grpc/bilibili/community/service/dm/v1.pb.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/sponsor_block.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_model.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
+import 'package:PiliPlus/utils/danmaku_time_parser.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:easy_debounce/easy_throttle.dart';
@@ -46,6 +48,22 @@ mixin BlockMixin on GetxController {
   Timer? _skipTimer;
   late final listKey = GlobalKey<AnimatedListState>();
   late final List<Object> listData = [];
+
+  // —— 弹幕时间点跳过（Re:BilibiliSponsorBlock danmakuSkip 移植）——
+  /// 弹幕片段在进度条上的展示色（青色，与各类别颜色区分）
+  static const Color danmakuSegmentColor = Color(0xFF00BCD4);
+  /// 单视频弹幕片段数量上限，防止刷屏弹幕把进度条填满
+  static const int _maxDanmakuSegments = 8;
+  /// 弹幕出现到片段生效的延迟（插件对普通弹幕取 1s）
+  static const int _danmakuStartDelayMs = 1000;
+
+  late final SkipType danmakuSkipType = () {
+    try {
+      return SkipType.values.byName(Pref.danmakuSkipType);
+    } catch (_) {
+      return SkipType.disable;
+    }
+  }();
 
   RxString? get videoLabel => null;
   Player? get player;
@@ -225,9 +243,12 @@ mixin BlockMixin on GetxController {
 
   void _skipToast(SegmentModel item) {
     if (autoPlay && Pref.blockToast) {
-      _showBlockToast('已跳过${item.segmentType.shortTitle}片段');
+      _showBlockToast(
+        item.isDanmaku ? '已跳过弹幕指向片段' : '已跳过${item.segmentType.shortTitle}片段',
+      );
     }
-    if (isBlock && Pref.blockTrack) {
+    // 弹幕片段非服务器数据，不统计上报
+    if (!item.isDanmaku && isBlock && Pref.blockTrack) {
       SponsorBlock.viewedVideoSponsorTime(item.uuid);
     }
   }
@@ -238,7 +259,9 @@ mixin BlockMixin on GetxController {
       if (isSkip) {
         _skipToast(item);
       } else {
-        _showBlockToast('已跳至${item.segmentType.shortTitle}');
+        _showBlockToast(
+          item.isDanmaku ? '已跳至弹幕指向片段' : '已跳至${item.segmentType.shortTitle}',
+        );
       }
     } catch (e) {
       if (kDebugMode) debugPrint('failed to skip: $e');
@@ -356,7 +379,10 @@ mixin BlockMixin on GetxController {
               (item) => ListTile(
                 onTap: () {
                   Get.back();
-                  if (isBlock) {
+                  if (item.isDanmaku) {
+                    // 弹幕片段无服务器 uuid，点击直接跳转
+                    onSkip(item, isSkip: false);
+                  } else if (isBlock) {
                     _showVoteDialog(item);
                   }
                 },
@@ -371,13 +397,17 @@ mixin BlockMixin on GetxController {
                           width: 10,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: blockConfig._getColor(item.segmentType),
+                            color: item.isDanmaku
+                                ? danmakuSegmentColor
+                                : blockConfig._getColor(item.segmentType),
                           ),
                         ),
                         style: const TextStyle(fontSize: 14, height: 1),
                       ),
                       TextSpan(
-                        text: ' ${item.segmentType.title}',
+                        text: item.isDanmaku
+                            ? ' 弹幕指向片段'
+                            : ' ${item.segmentType.title}',
                         style: const TextStyle(fontSize: 14, height: 1),
                       ),
                     ],
@@ -449,6 +479,67 @@ mixin BlockMixin on GetxController {
     videoLabel?.value = '';
     _segmentList.clear();
     segmentProgressList.clear();
+    _danmakuSegmentCount = 0;
+  }
+
+  int _danmakuSegmentCount = 0;
+
+  /// 从已加载的弹幕中提取「时间点」片段。
+  ///
+  /// 对齐插件 danmakuSkip.ts 行为：
+  /// - 弹幕出现时间 + 1s 为片段起点，解析出的目标时间为终点；
+  /// - 目标距起点不足 5s 或超出视频时长则忽略；
+  /// - 已有片段（服务器/弹幕）覆盖起点附近 ±5s 则忽略
+  ///   （对齐 checkTimeDanmakuSkip）；
+  /// - 数量上限 [_maxDanmakuSegments]。
+  void addDanmakuSegments(List<DanmakuElem> elems) {
+    if (isClosed || danmakuSkipType == SkipType.disable) return;
+    final durationMs = timeLength ?? 0;
+    if (durationMs <= 0) return;
+
+    int added = 0;
+    for (final elem in elems) {
+      if (_danmakuSegmentCount >= _maxDanmakuSegments) break;
+
+      final content = elem.content;
+      final targetSec = parseTargetTimeFromDanmaku(content, elem.progress / 1000);
+      if (targetSec == null) continue;
+
+      final startMs = elem.progress + _danmakuStartDelayMs;
+      final endMs = (targetSec * 1000).round();
+      // 目标过近或超出时长（对齐插件：targetTime < startTime + 5 / > duration）
+      if (endMs < startMs + 5000 || endMs > durationMs) continue;
+      // 已有片段覆盖起点附近 ±5s（对齐 isSegmentMarkedNearCurrentTime）
+      if (_segmentList.any(
+        (item) =>
+            item.segment.$1 <= startMs + 5000 &&
+            item.segment.$2 >= startMs - 5000,
+      )) {
+        continue;
+      }
+
+      final model = SegmentModel(
+        uuid: 'danmaku-${elem.id}-${elem.progress}',
+        segmentType: SegmentType.sponsor,
+        segment: (startMs, endMs),
+        skipType: danmakuSkipType,
+        isDanmaku: true,
+      );
+      _segmentList.add(model);
+      segmentProgressList.add(
+        Segment(
+          start: (startMs / durationMs).clamp(0.0, 1.0),
+          end: (endMs / durationMs).clamp(0.0, 1.0),
+          color: danmakuSegmentColor,
+        ),
+      );
+      _danmakuSegmentCount++;
+      added++;
+    }
+
+    if (added > 0 && _blockListener == null && (autoPlay || preInitPlayer)) {
+      initSkip();
+    }
   }
 
   Duration? getFirstSegment([int pos = 0]) {

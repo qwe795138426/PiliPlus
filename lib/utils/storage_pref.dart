@@ -392,6 +392,18 @@ abstract final class Pref {
     defaultValue: HttpString.sponsorBlockBaseUrl,
   );
 
+  /// 弹幕时间点跳过模式（SkipType.name，默认禁用；
+  /// Re:BilibiliSponsorBlock danmakuSkip 移植）
+  static String get danmakuSkipType => _setting.get(
+    SettingBoxKey.danmakuSkipType,
+    defaultValue: 'disable',
+  );
+
+  static void setDanmakuSkipType(String val) => _setting.put(
+    SettingBoxKey.danmakuSkipType,
+    val,
+  );
+
   static bool get blockTrack =>
       _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);
 
