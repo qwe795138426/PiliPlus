@@ -73,20 +73,22 @@ class SponsorRegexMatch {
 
 const int _minMatchLength = 2;
 
-/// 对一条评论执行全部规则，返回命中明细；总数 >= 阈值判为推广。
+/// 对一条评论执行全部规则，返回命中明细；
+/// 去重后的命中文本数 >= 阈值判为推广（对齐 TS 版 Set 去重语义）。
 List<SponsorRegexMatch> matchSponsorRules(
   String? text, {
   int minMatches = 1,
 }) {
   if (text == null || text.isEmpty) return const [];
-  final matches = <SponsorRegexMatch>[];
+  // 命中文本去重：同一文本被多条规则或同一规则多个分支命中只计一次
+  final hits = <String, SponsorRegexMatch>{};
   for (final rule in kSponsorRegexRules) {
     for (final m in rule.re.allMatches(text)) {
       final hit = m[0] ?? '';
       if (hit.length < _minMatchLength) continue;
-      matches.add(SponsorRegexMatch(rule.id, rule.name, hit));
+      hits.putIfAbsent(hit, () => SponsorRegexMatch(rule.id, rule.name, hit));
     }
   }
   final limit = math.max(1, minMatches);
-  return matches.length >= limit ? matches : const [];
+  return hits.length >= limit ? hits.values.toList() : const [];
 }

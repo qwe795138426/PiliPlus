@@ -76,6 +76,28 @@ abstract final class SponsorBlock {
         return Success(list.map((i) => SegmentItemModel.fromJson(i)).toList());
       }
     }
+
+    // 5xx：节点临时故障（如回源失败）。Re: 服务端的 mirror 节点在
+    // survival 模式下仍可用不带 cid 的标准查询应答（走本地缓存，
+    // 片段自带 cid 字段），降级重试一次并本地过滤。
+    if ((res.statusCode ?? 0) >= 500) {
+      final fallback = await Request().get(
+        _api(SponsorBlockApi.skipSegments),
+        queryParameters: {'videoID': bvid},
+        options: options,
+      );
+      if (fallback.statusCode == 200) {
+        if (fallback.data case final List list) {
+          // 严格过滤 cid（null 丢弃）：宁漏勿错，避免跨分 P 片段误跳
+          return Success(
+            list
+                .map((i) => SegmentItemModel.fromJson(i))
+                .where((i) => i.cid == '$cid')
+                .toList(),
+          );
+        }
+      }
+    }
     return getErrMsg(res);
   }
 

@@ -191,15 +191,22 @@ double _applyRules(
 ) {
   double s = 0;
   for (final r in rules) {
-    final m = r.re.firstMatch(text);
-    if (m == null) continue;
-    double w = r.w;
+    final Iterable<RegExpMatch> matches;
     if (r.cap != null) {
-      final count = r.re.allMatches(text).length;
-      w = math.min(r.cap!, r.w * count);
+      final all = r.re.allMatches(text);
+      if (all.isEmpty) continue;
+      matches = all;
+    } else {
+      final m = r.re.firstMatch(text);
+      if (m == null) continue;
+      matches = [m];
     }
+    // 对齐 JS：w * 全局匹配次数，再截到 cap
+    final w = r.cap != null
+        ? math.min(r.cap!, r.w * matches.length)
+        : r.w;
     s += w;
-    final hit = m[0] ?? '';
+    final hit = matches.first[0] ?? '';
     reasons.add(DafeiyuReason(w, r.why, tag, hit.substring(0, math.min(16, hit.length))));
   }
   return s;
@@ -377,7 +384,8 @@ DafeiyuJudgeResult judge(
         'callout'));
   }
   // raw 不含「前科」，用来决定要不要记一笔前科，避免自我强化
-  final raw = math.max(0.0, math.min(99.0, s));
+  // 对齐 JS：Math.round 后再 clamp（59.5 应进位为 60 影响档位判定）
+  final raw = math.max(0.0, math.min(99.0, s.roundToDouble()));
   if (priorPages >= 2) {
     final w = math.min(30.0, 10.0 + priorPages * 6);
     s += w;
@@ -387,7 +395,7 @@ DafeiyuJudgeResult judge(
     s += 10;
     reasons.add(const DafeiyuReason(10, '前科：在别的页面被认出过一次', 'history'));
   }
-  final score = math.max(0.0, math.min(99.0, s));
+  final score = math.max(0.0, math.min(99.0, s.roundToDouble()));
   reasons
     ..removeWhere((r) => r.w == 0)
     ..sort((x, y) => y.w.compareTo(x.w));

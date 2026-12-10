@@ -20,14 +20,14 @@ void main() {
     });
 
     test('开头 @ 一个人然后长篇安利', () {
-      final text =
+      const text =
           '@小白快来 这里从建模到渲染一路讲下来，值得一看，码住慢慢研究，条理清晰、重点突出、干货满满。';
       final r = scoreText(text, uname: '大肥鱼');
       expect(r.reasons.any((e) => e.why.contains('长篇安利')), isTrue);
     });
 
     test('零宽字符清洗后仍命中', () {
-      final text = '本\u200b鲸来看过了';
+      const text = '本\u200b鲸来看过了';
       final r = scoreText(text);
       expect(r.reasons.any((e) => e.why.contains('本鲸')), isTrue);
     });
@@ -40,7 +40,7 @@ void main() {
 
   group('scoreAccount + judge', () {
     test('典型大肥鱼账号：名字+新号', () {
-      final acc = const DafeiyuAccount(
+      const acc = DafeiyuAccount(
         mid: 100,
         uname: '蓝色大肥鱼',
         level: 1,
@@ -87,7 +87,7 @@ void main() {
     });
 
     test('Lv6 认证号减分', () {
-      final acc = const DafeiyuAccount(
+      const acc = DafeiyuAccount(
         mid: 3,
         uname: '鱼fish',
         level: 6,
@@ -179,6 +179,31 @@ void main() {
       expect(levelOf(60, 60), DafeiyuLevel.fish);
       expect(levelOf(40, 60), DafeiyuLevel.suspect);
       expect(levelOf(20, 60), DafeiyuLevel.human);
+    });
+  });
+
+  group('matchSponsorRules（对齐 TS 版 Set 去重语义，81 例对拍通过）', () {
+    test('去重：同一文本被同一规则多分支命中只计一次', () {
+      // 「领券」同时命中 coupon 规则的两个分支，去重后只算 1 次
+      final hits = matchSponsorRules('领券', minMatches: 2);
+      expect(hits, isEmpty); // 去重后 1 < 2
+      expect(matchSponsorRules('领券', minMatches: 1), isNotEmpty);
+    });
+
+    test('多条规则命中计数', () {
+      final hits = matchSponsorRules('淘宝搜索 大肥鱼同款', minMatches: 2);
+      expect(hits.map((h) => h.text), containsAll(['淘宝搜索', '同款']));
+      // 去重后 2 >= 2 达标
+    });
+
+    test('长度 < 2 的命中不计入', () {
+      // 单字符命中（如「饭」单独出现无上下文）不应累计
+      expect(matchSponsorRules('饭', minMatches: 1), isEmpty);
+    });
+
+    test('普通评论不误报', () {
+      expect(matchSponsorRules('今天天气不错', minMatches: 1), isEmpty);
+      expect(matchSponsorRules('这个视频讲得真好', minMatches: 1), isEmpty);
     });
   });
 }

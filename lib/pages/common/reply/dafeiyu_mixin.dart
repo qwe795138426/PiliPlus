@@ -4,6 +4,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:PiliPlus/grpc/bilibili/main/community/reply/v1.pb.dart'
@@ -95,6 +96,13 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
     }
     final upId = upMid?.toInt();
 
+    // 顶层评论数预聚合（避免循环内全表扫描）
+    final topCounts = <int, int>{};
+    for (final r in tops) {
+      final mid = r.mid.toInt();
+      topCounts[mid] = (topCounts[mid] ?? 0) + 1;
+    }
+
     final pending = <int, _JudgeInput>{};
     for (final top in tops) {
       final mid = top.mid.toInt();
@@ -109,7 +117,7 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
           face: top.member.face.isEmpty ? null : top.member.face,
         ),
         texts: perMid[mid] ?? const [],
-        topCount: tops.where((e) => e.mid.toInt() == mid).length,
+        topCount: topCounts[mid] ?? 1,
         calledOut: calloutMap[mid],
         prior: priorPagesFor(mid, upId, currentOid: oidKey),
         upMid: upId,
@@ -145,6 +153,13 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
     Iterable<_JudgeInput> inputs,
     double threshold,
   ) async {
+    String? oidKey;
+    try {
+      oidKey = oid.toString();
+    } catch (_) {
+      oidKey = null;
+    }
+    final upId = upMid?.toInt();
     for (final input in inputs) {
       final blue = await _fetchAvatarBlue(input.account.face!);
       if (blue == null) continue;
@@ -159,6 +174,14 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
         avatarBlue: blue,
       );
       dafeiyuVerdicts[input.account.mid] = input.run();
+      // 头像加分后达标同样记前科（与首次打分路径一致）
+      if (oidKey != null && upId != input.account.mid) {
+        if (input.result.raw >= threshold) {
+          dafeiyuPrior
+              .putIfAbsent(input.account.mid, () => <String>{})
+              .add(oidKey);
+        }
+      }
     }
   }
 
@@ -211,11 +234,11 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
       if (response.statusCode != 200) {
         return null;
       }
-      final bytes = await response.fold<List<int>>(
-        <int>[],
-        (a, b) => a..addAll(b),
-      );
-      return await decodeAvatarBlue(Uint8List.fromList(bytes));
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in response) {
+        builder.add(chunk);
+      }
+      return await decodeAvatarBlue(builder.takeBytes());
     } catch (_) {
       return null;
     } finally {
