@@ -14,7 +14,12 @@ import 'package:PiliPlus/utils/utils.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 
-/// https://github.com/hanydd/BilibiliSponsorBlock/wiki/API
+/// SponsorBlock 空降数据接口。
+///
+/// 原版：hanydd/BilibiliSponsorBlock（小电视空降助手，2026-12 起停止维护）
+/// 社区接续：Re:BilibiliSponsorBlock（https://github.com/BilibiliSponsorBlock），
+/// 默认节点为其主节点 bsb.prts.cc，API 协议与原版兼容。
+/// API 文档：https://github.com/hanydd/BilibiliSponsorBlock/wiki/API
 abstract final class SponsorBlock {
   static String get blockServer => Pref.blockServer;
   static final options = Options(

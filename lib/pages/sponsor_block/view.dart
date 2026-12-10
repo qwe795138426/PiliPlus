@@ -30,7 +30,13 @@ class SponsorBlockPage extends StatefulWidget {
 }
 
 class _SponsorBlockPageState extends State<SponsorBlockPage> {
-  final _url = 'https://github.com/hanydd/BilibiliSponsorBlock';
+  // Re:BilibiliSponsorBlock（社区接续项目；原版 hanydd/BilibiliSponsorBlock 已停更）
+  final _url = 'https://github.com/BilibiliSponsorBlock/plugin';
+  static const _serverPresets = <(String, String, String)>[
+    ('Re: 主节点（新加坡）', 'https://bsb.prts.cc', ''),
+    ('Re: 备用（Cloudflare）', 'https://bsb.mugendaimewtype.com', ''),
+    ('原版遗留（已停更）', 'https://www.bsbsb.top', ''),
+  ];
   final _textController = TextEditingController();
   double _blockLimit = Pref.blockLimit;
   final _blockSettings = Pref.blockSettings;
@@ -318,10 +324,30 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
             context: context,
             builder: (_) => AlertDialog(
               title: Text('服务器地址', style: titleStyle),
-              content: TextFormField(
-                keyboardType: TextInputType.url,
-                controller: _textController,
-                autofocus: true,
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _serverPresets
+                        .map(
+                          (preset) => ActionChip(
+                            label: Text(preset.$1, style: const TextStyle(fontSize: 12)),
+                            tooltip: preset.$2,
+                            onPressed: () => _textController.text = preset.$2,
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    keyboardType: TextInputType.url,
+                    controller: _textController,
+                    autofocus: true,
+                  ),
+                ],
               ),
               actions: [
                 TextButton(
@@ -371,7 +397,11 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
     },
   );
 
-  Widget _serverStatusItem(ThemeData theme, TextStyle titleStyle) => Obx(
+  Widget _serverStatusItem(
+    ThemeData theme,
+    TextStyle titleStyle,
+    TextStyle subTitleStyle,
+  ) => Obx(
     () {
       String status;
       Color? color;
@@ -392,6 +422,13 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
           _checkServerStatus();
         },
         title: Text('服务器状态', style: titleStyle),
+        subtitle: _serverStatus.value == false
+            ? Text(
+                '当前节点不可用。原版（bsbsb.top）已停止维护，'
+                '可在「服务器地址」中选用 Re:BilibiliSponsorBlock 预设节点',
+                style: subTitleStyle.copyWith(color: theme.colorScheme.error),
+              )
+            : null,
         trailing: Text(
           status,
           style: TextStyle(fontSize: 13, color: color),
@@ -485,7 +522,9 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
       body: CustomScrollView(
         slivers: [
           dividerL,
-          SliverToBoxAdapter(child: _serverStatusItem(theme, titleStyle)),
+          SliverToBoxAdapter(
+              child: _serverStatusItem(theme, titleStyle, subTitleStyle),
+            ),
           dividerL,
           SliverToBoxAdapter(
             child: _blockLimitItem(theme, titleStyle, subTitleStyle),
