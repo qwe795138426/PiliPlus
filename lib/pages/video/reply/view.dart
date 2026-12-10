@@ -16,6 +16,7 @@ import 'package:PiliPlus/pages/video/reply/widgets/reply_item_grpc.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:PiliPlus/pages/video/reply/widgets/dafeiyu_hidden_tile.dart';
 
 class VideoReplyPanel extends StatefulWidget {
   const VideoReplyPanel({
@@ -192,6 +193,28 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
                     controller.replyType,
                   ),
                 );
+                if (controller.dafeiyuShouldHide(item)) {
+                  if (!controller.dafeiyuShowPlaceholder) {
+                    return const SizedBox.shrink();
+                  }
+                  final mid = item.mid.toInt();
+                  if (controller.dafeiyuHideKind(mid) == 'promo') {
+                    final promo = controller.dafeiyuPromo[mid] ?? const [];
+                    return DafeiyuHiddenTile(
+                      realChild: child,
+                      kind: 'promo',
+                      reason: promo.map((e) => e.ruleName).toSet().join('、'),
+                    );
+                  }
+                  final verdict = controller.dafeiyuVerdicts[mid];
+                  return DafeiyuHiddenTile(
+                    realChild: child,
+                    score: verdict?.score,
+                    reason: verdict?.reasons.isNotEmpty == true
+                        ? verdict!.reasons.first.why
+                        : null,
+                  );
+                }
                 if (item.id == controller.targetRootRpId) {
                   return controller.colorAnimWrapper(
                     colorScheme,
