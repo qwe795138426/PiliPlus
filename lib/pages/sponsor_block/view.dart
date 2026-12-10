@@ -32,10 +32,10 @@ class SponsorBlockPage extends StatefulWidget {
 class _SponsorBlockPageState extends State<SponsorBlockPage> {
   // Re:BilibiliSponsorBlock（社区接续项目；原版 hanydd/BilibiliSponsorBlock 已停更）
   final _url = 'https://github.com/BilibiliSponsorBlock/plugin';
-  static const _serverPresets = <(String, String, String)>[
-    ('Re: 主节点（新加坡）', 'https://bsb.prts.cc', ''),
-    ('Re: 备用（Cloudflare）', 'https://bsb.mugendaimewtype.com', ''),
-    ('原版遗留（已停更）', 'https://www.bsbsb.top', ''),
+  static const _serverPresets = <(String, String)>[
+    ('Re: 主节点（新加坡）', HttpString.sponsorBlockBaseUrl),
+    ('Re: 备用（Cloudflare）', HttpString.sponsorBlockBackupUrl),
+    ('原版遗留（已停更）', HttpString.sponsorBlockLegacyUrl),
   ];
   final _textController = TextEditingController();
   double _blockLimit = Pref.blockLimit;

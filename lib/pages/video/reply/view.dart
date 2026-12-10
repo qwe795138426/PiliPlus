@@ -176,6 +176,10 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
                 return buildFooter();
               } else {
                 final item = response[index];
+                final hidden = controller.dafeiyuShouldHide(item);
+                if (hidden && !controller.dafeiyuShowPlaceholder) {
+                  return const SizedBox.shrink();
+                }
                 final child = ReplyItemGrpc(
                   replyItem: item,
                   replyLevel: widget.replyLevel,
@@ -193,10 +197,7 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
                     controller.replyType,
                   ),
                 );
-                if (controller.dafeiyuShouldHide(item)) {
-                  if (!controller.dafeiyuShowPlaceholder) {
-                    return const SizedBox.shrink();
-                  }
+                if (hidden) {
                   final mid = item.mid.toInt();
                   if (controller.dafeiyuHiddenByPromo(item)) {
                     final promo =

@@ -15,17 +15,14 @@ import 'package:PiliPlus/services/dafeiyu/sponsor_regex.dart';
 import 'package:PiliPlus/utils/fish_store.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/foundation.dart';
-import 'package:get/get.dart';
 
 mixin DafeiyuFilterMixin<R> on ReplyController<R> {
   /// mid -> 判定结果（本会话内跨页缓存）
-  final RxMap<int, DafeiyuJudgeResult> dafeiyuVerdicts = RxMap();
+  final Map<int, DafeiyuJudgeResult> dafeiyuVerdicts = {};
 
   /// 推广关键词命中：评论 ID -> 明细
   final Map<int, List<SponsorRegexMatch>> dafeiyuPromo = {};
   int _analyseGeneration = 0;
-
-  bool get dafeiyuEnabled => Pref.dafeiyuEnabled;
 
   @override
   void handleListResponse(List<ReplyInfo> dataList) {
@@ -43,42 +40,41 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
     if (!Pref.dafeiyuEnabled) return;
     // 收集本页全部条目（含内联楼中楼）用于点名分析
     final all = <DafeiyuCommentItem>[];
-    final tops = <ReplyInfo>[];
+    final perMid = <int, List<DafeiyuCommentItem>>{};
+    final topCounts = <int, int>{};
     void collect(ReplyInfo r, bool isReply) {
-      all.add(
-        DafeiyuCommentItem(
-          mid: r.mid.toInt(),
-          uname: r.member.name,
-          rpid: r.id.toInt(),
-          root: r.root.toInt(),
-          text: r.content.message,
-          isReply: isReply,
-        ),
+      final mid = r.mid.toInt();
+      final item = DafeiyuCommentItem(
+        mid: mid,
+        uname: r.member.name,
+        rpid: r.id.toInt(),
+        root: r.root.toInt(),
+        text: r.content.message,
+        isReply: isReply,
       );
+      all.add(item);
+      (perMid[mid] ??= []).add(item);
+      if (!isReply) {
+        topCounts.update(mid, (count) => count + 1, ifAbsent: () => 1);
+      }
       for (final sub in r.replies) {
         collect(sub, true);
       }
     }
 
     for (final r in list) {
-      tops.add(r);
       collect(r, false);
     }
     final calloutMap = callouts(all);
 
-    // 按账号聚合本页评论
-    final perMid = <int, List<DafeiyuCommentItem>>{};
-    for (final it in all) {
-      (perMid[it.mid] ??= []).add(it);
-    }
-
     final threshold = Pref.dafeiyuThreshold;
     // 推广关键词层（独立开关）
     if (Pref.dafeiyuPromoEnabled) {
-      for (final r in tops) {
+      final minMatches = Pref.dafeiyuPromoMinMatches;
+      for (final r in list) {
         final hits = matchSponsorRules(
           r.content.message,
-          minMatches: Pref.dafeiyuPromoMinMatches,
+          minMatches: minMatches,
         );
         if (hits.isNotEmpty) {
           dafeiyuPromo[r.id.toInt()] = hits;
@@ -93,15 +89,9 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
     }
     final upId = upMid?.toInt();
 
-    // 顶层评论数预聚合（避免循环内全表扫描）
-    final topCounts = <int, int>{};
-    for (final r in tops) {
-      final mid = r.mid.toInt();
-      topCounts[mid] = (topCounts[mid] ?? 0) + 1;
-    }
-
-    final pending = <int, _JudgeInput>{};
-    for (final top in tops) {
+    final useAvatars = Pref.dafeiyuShowAvatar;
+    final borderline = <_JudgeInput>[];
+    for (final top in list) {
       final mid = top.mid.toInt();
       if (dafeiyuVerdicts.containsKey(mid)) continue;
       final input = _JudgeInput(
@@ -119,32 +109,18 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
         prior: priorPagesFor(mid, upId, currentOid: oidKey),
         upMid: upId,
       );
-      pending[mid] = input;
-      dafeiyuVerdicts[mid] = input.run();
-      // 记录前科（原始分达标即记账，避免自我强化）
-      if (oidKey != null && upId != mid) {
-        if (dafeiyuVerdicts[mid]!.raw >= threshold) {
-          dafeiyuPrior.putIfAbsent(mid, () => <String>{}).add(oidKey);
-        }
+      final result = _judgeAndRemember(input, threshold, oidKey);
+      if (useAvatars &&
+          input.account.face != null &&
+          result.score >= threshold - 30 &&
+          result.score <= threshold + 8) {
+        borderline.add(input);
       }
     }
-    // 头像蓝色辅助判定（可选，默认关闭）：只对临界样本做网络分析
-    if (Pref.dafeiyuShowAvatar) {
-      final borderline = pending.values
-          .where(
-            (e) =>
-                e.account.avatarBlue == null &&
-                e.account.face != null &&
-                e.account.face!.isNotEmpty &&
-                e.result.score >= threshold - 30 &&
-                e.result.score <= threshold + 8,
-          )
-          .toList();
-      if (borderline.isNotEmpty) {
-        unawaited(
-          _enrichWithAvatars(borderline, threshold, _analyseGeneration),
-        );
-      }
+    if (borderline.isNotEmpty) {
+      unawaited(
+        _enrichWithAvatars(borderline, threshold, _analyseGeneration, oidKey),
+      );
     }
   }
 
@@ -152,14 +128,8 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
     Iterable<_JudgeInput> inputs,
     double threshold,
     int generation,
+    String? oidKey,
   ) async {
-    String? oidKey;
-    try {
-      oidKey = oid.toString();
-    } catch (_) {
-      oidKey = null;
-    }
-    final upId = upMid?.toInt();
     for (final input in inputs) {
       final blue = await _fetchAvatarBlue(input.account.face!);
       if (isClosed ||
@@ -179,17 +149,23 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
         face: input.account.face,
         avatarBlue: blue,
       );
-      dafeiyuVerdicts[input.account.mid] = input.run();
+      _judgeAndRemember(input, threshold, oidKey);
       loadingState.refresh();
-      // 头像加分后达标同样记前科（与首次打分路径一致）
-      if (oidKey != null && upId != input.account.mid) {
-        if (input.result.raw >= threshold) {
-          dafeiyuPrior
-              .putIfAbsent(input.account.mid, () => <String>{})
-              .add(oidKey);
-        }
-      }
     }
+  }
+
+  DafeiyuJudgeResult _judgeAndRemember(
+    _JudgeInput input,
+    double threshold,
+    String? oidKey,
+  ) {
+    final mid = input.account.mid;
+    final result = dafeiyuVerdicts[mid] = input.run();
+    // 只记原始分，避免历史权重强化自身。
+    if (oidKey != null && mid != input.upMid && result.raw >= threshold) {
+      dafeiyuPrior.putIfAbsent(mid, () => <String>{}).add(oidKey);
+    }
+    return result;
   }
 
   /// 「前科」：在其它页面被判定为大肥鱼的次数（排除当前页）
@@ -277,7 +253,6 @@ class _JudgeInput {
   final int? calledOut;
   final int prior;
   final int? upMid;
-  DafeiyuJudgeResult result;
 
   _JudgeInput({
     required this.account,
@@ -286,17 +261,14 @@ class _JudgeInput {
     required this.calledOut,
     required this.prior,
     required this.upMid,
-  }) : result = const DafeiyuJudgeResult(0, 0, []);
+  });
 
-  DafeiyuJudgeResult run() {
-    result = judge(
-      account,
-      texts,
-      topCount: topCount,
-      calledOut: calledOut,
-      priorPages: prior,
-      upMid: upMid,
-    );
-    return result;
-  }
+  DafeiyuJudgeResult run() => judge(
+    account,
+    texts,
+    topCount: topCount,
+    calledOut: calledOut,
+    priorPages: prior,
+    upMid: upMid,
+  );
 }
