@@ -14,14 +14,14 @@ final Map<int, Set<String>> dafeiyuPrior = {};
 List<String> dafeiyuWhitelist() => Pref.dafeiyuWhitelist;
 
 Future<void> dafeiyuWhitelistAdd(String uid) async {
-  final list = dafeiyuWhitelist();
+  final list = [...dafeiyuWhitelist()];
   if (uid.isEmpty || list.contains(uid)) return;
   list.add(uid);
   await _box().put(SettingBoxKey.dafeiyuWhitelist, list);
 }
 
 Future<void> dafeiyuWhitelistRemove(String uid) async {
-  final list = dafeiyuWhitelist();
+  final list = [...dafeiyuWhitelist()];
   if (!list.remove(uid)) return;
   await _box().put(SettingBoxKey.dafeiyuWhitelist, list);
 }

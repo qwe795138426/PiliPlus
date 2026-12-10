@@ -3,6 +3,7 @@
 import 'package:PiliPlus/services/dafeiyu/detector.dart';
 import 'package:PiliPlus/services/dafeiyu/sponsor_regex.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'dart:typed_data';
 
 void main() {
@@ -20,8 +21,7 @@ void main() {
     });
 
     test('开头 @ 一个人然后长篇安利', () {
-      const text =
-          '@小白快来 这里从建模到渲染一路讲下来，值得一看，码住慢慢研究，条理清晰、重点突出、干货满满。';
+      const text = '@小白快来 这里从建模到渲染一路讲下来，值得一看，码住慢慢研究，条理清晰、重点突出、干货满满。';
       final r = scoreText(text, uname: '大肥鱼');
       expect(r.reasons.any((e) => e.why.contains('长篇安利')), isTrue);
     });
@@ -183,11 +183,10 @@ void main() {
   });
 
   group('matchSponsorRules（对齐 TS 版 Set 去重语义，81 例对拍通过）', () {
-    test('去重：同一文本被同一规则多分支命中只计一次', () {
-      // 「领券」同时命中 coupon 规则的两个分支，去重后只算 1 次
-      final hits = matchSponsorRules('领券', minMatches: 2);
-      expect(hits, isEmpty); // 去重后 1 < 2
-      expect(matchSponsorRules('领券', minMatches: 1), isNotEmpty);
+    test('重复出现的同一个关键词只计一次', () {
+      const text = '领券，领券，再领券';
+      expect(matchSponsorRules(text, minMatches: 2), isEmpty);
+      expect(matchSponsorRules(text).map((hit) => hit.text), ['领券']);
     });
 
     test('多条规则命中计数', () {

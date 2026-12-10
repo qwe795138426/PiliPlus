@@ -1,6 +1,6 @@
 // 评论/动态推广关键词正则规则（移植自 BilibiliSponsorBlock/plugin，GPL-3.0）
 // 来源：ota/sponsorRegex.json 与 src/utils/sponsorRegex.ts 的 matchSponsorRules。
-// 判定：一条评论命中的规则匹配总数 >= 阈值即视为推广内容。
+// 判定：一条评论去重后的命中文本数 >= 阈值判为推广。
 
 import 'dart:math' as math;
 
@@ -15,7 +15,10 @@ final List<SponsorRegexRule> kSponsorRegexRules = [
   SponsorRegexRule(
     'shoppingFestival',
     '购物节日',
-    RegExp(r'618|11(?!1).11(?:日)?|双(?:11|十一|12|十二)|女神节|开学季|年货节', caseSensitive: false),
+    RegExp(
+      r'618|11(?!1).11(?:日)?|双(?:11|十一|12|十二)|女神节|开学季|年货节',
+      caseSensitive: false,
+    ),
   ),
   SponsorRegexRule(
     'adLanguage',
@@ -25,7 +28,10 @@ final List<SponsorRegexRule> kSponsorRegexRules = [
   SponsorRegexRule(
     'coupon',
     '优惠券',
-    RegExp(r'(?:评论区)?(?:领(?:取|张|到)?|抢|送|得|叠)(?:我的)?(?:神|优惠|红包|折扣|福利|无门槛|隐藏|秘密|专属|(?:超)?大(?:额)?|额外)+(?:券|卷|劵|q(?:uan)?)?(?:后|到手|价|使用|下单)?|(?:领|抢|得|送)(?:红包|优惠|券|福利)|(?:优惠|(?:券|卷|劵)后|到手|促销|活动|神)价', caseSensitive: false),
+    RegExp(
+      r'(?:评论区)?(?:领(?:取|张|到)?|抢|送|得|叠)(?:我的)?(?:神|优惠|红包|折扣|福利|无门槛|隐藏|秘密|专属|(?:超)?大(?:额)?|额外)+(?:券|卷|劵|q(?:uan)?)?(?:后|到手|价|使用|下单)?|(?:领|抢|得|送)(?:红包|优惠|券|福利)|(?:优惠|(?:券|卷|劵)后|到手|促销|活动|神)价',
+      caseSensitive: false,
+    ),
   ),
   SponsorRegexRule(
     'shoppingSite',
@@ -35,12 +41,18 @@ final List<SponsorRegexRule> kSponsorRegexRules = [
   SponsorRegexRule(
     'returnPolicy',
     '退换货承诺',
-    RegExp(r'(?:随(便|时)|任意)(?:退|退货|换货)|(?:免费|无偿)(?:换(?:个)?新|替换|更换|试用)(?:商品|物品)?', caseSensitive: false),
+    RegExp(
+      r'(?:随(便|时)|任意)(?:退|退货|换货)|(?:免费|无偿)(?:换(?:个)?新|替换|更换|试用)(?:商品|物品)?',
+      caseSensitive: false,
+    ),
   ),
   SponsorRegexRule(
     'purchaseLink',
     '购买链接',
-    RegExp(r'(?:点(?:击)?|戳|来|我)评论区(?:置顶)?|(?:立即|蓝链|链接|🔗)(?:购买|下单)', caseSensitive: false),
+    RegExp(
+      r'(?:点(?:击)?|戳|来|我)评论区(?:置顶)?|(?:立即|蓝链|链接|🔗)(?:购买|下单)',
+      caseSensitive: false,
+    ),
   ),
   SponsorRegexRule(
     'guideScan',
@@ -50,17 +62,26 @@ final List<SponsorRegexRule> kSponsorRegexRules = [
   SponsorRegexRule(
     'sameProduct',
     '同款',
-    RegExp(r'(?:我的)?同款(?:[的]?(?:推荐|好物|商品|入手|购买|拥有|分享|安利)?)', caseSensitive: false),
+    RegExp(
+      r'(?:我的)?同款(?:[的]?(?:推荐|好物|商品|入手|购买|拥有|分享|安利)?)',
+      caseSensitive: false,
+    ),
   ),
   SponsorRegexRule(
     'misc',
     '杂项关键词',
-    RegExp(r'满\d+|大促|促销|折扣|特价|秒杀|广告|推广|低至|热卖|抢购|新品|豪礼|赠品|密令', caseSensitive: false),
+    RegExp(
+      r'满\d+|大促|促销|折扣|特价|秒杀|广告|推广|低至|热卖|抢购|新品|豪礼|赠品|密令',
+      caseSensitive: false,
+    ),
   ),
   SponsorRegexRule(
     'delivery',
     '外卖',
-    RegExp(r'(?:饿了么|美(?:团|団)|百度外卖|蜂鸟|达达|UU跑腿|(?:淘宝)?闪购)|(?:点|订|送|吃)(?:外卖|餐)|外卖(?:节|服务|平台|app)', caseSensitive: false),
+    RegExp(
+      r'(?:饿了么|美(?:团|団)|百度外卖|蜂鸟|达达|UU跑腿|(?:淘宝)?闪购)|(?:点|订|送|吃)(?:外卖|餐)|外卖(?:节|服务|平台|app)',
+      caseSensitive: false,
+    ),
   ),
 ];
 

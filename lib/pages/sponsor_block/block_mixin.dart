@@ -39,6 +39,8 @@ mixin BlockConfigMixin {
 
 mixin BlockMixin on GetxController {
   int? _lastBlockPos;
+  int _blockGeneration = 0;
+  Object? _pendingBlockInit;
   BlockConfigMixin get blockConfig;
   StreamSubscription<Duration>? _blockListener;
   StreamSubscription<Duration>? get blockListener => _blockListener;
@@ -52,8 +54,10 @@ mixin BlockMixin on GetxController {
   // —— 弹幕时间点跳过（Re:BilibiliSponsorBlock danmakuSkip 移植）——
   /// 弹幕片段在进度条上的展示色（青色，与各类别颜色区分）
   static const Color danmakuSegmentColor = Color(0xFF00BCD4);
+
   /// 单视频弹幕片段数量上限，防止刷屏弹幕把进度条填满
   static const int _maxDanmakuSegments = 8;
+
   /// 弹幕出现到片段生效的延迟（插件对普通弹幕取 1s）
   static const int _danmakuStartDelayMs = 1000;
 
@@ -82,9 +86,9 @@ mixin BlockMixin on GetxController {
     required String bvid,
     required int cid,
   }) async {
-    resetBlock();
-
+    final generation = _blockGeneration;
     final result = await SponsorBlock.getSkipSegments(bvid: bvid, cid: cid);
+    if (isClosed || generation != _blockGeneration) return;
     switch (result) {
       case Success<List<SegmentItemModel>>(:final response):
         handleSBData(response);
@@ -97,13 +101,25 @@ mixin BlockMixin on GetxController {
   }
 
   Future<void> initSkip() async {
-    if (isClosed) return;
-    if (_segmentList.isNotEmpty) {
-      _blockListener?.cancel();
-      _blockListener = null;
-      await player?.stream.buffer.first;
-      if (isClosed || _blockListener != null) return;
-      _blockListener = player?.stream.position.listen(_onPosChanged);
+    final currentPlayer = player;
+    if (isClosed ||
+        currentPlayer == null ||
+        _segmentList.isEmpty ||
+        _blockListener != null ||
+        _pendingBlockInit != null) {
+      return;
+    }
+    final pending = _pendingBlockInit = Object();
+    try {
+      await currentPlayer.stream.buffer.first;
+      if (isClosed || _pendingBlockInit != pending || player != currentPlayer) {
+        return;
+      }
+      _blockListener = currentPlayer.stream.position.listen(_onPosChanged);
+    } on StateError {
+      // 播放器销毁时，buffer 流可能在发出下一事件前关闭。
+    } finally {
+      if (_pendingBlockInit == pending) _pendingBlockInit = null;
     }
   }
 
@@ -118,7 +134,8 @@ mixin BlockMixin on GetxController {
         //       '${position.inSeconds},,${item.segment.first},,${item.segment.second},,${item.skipType.name},,${item.hasSkipped}');
         // }
         if (msPos >= item.segment.$1 && msPos < item.segment.$2) {
-          switch (item.skipType) {
+          if (item.isDanmaku && danmakuSkipType == SkipType.disable) continue;
+          switch (item.isDanmaku ? danmakuSkipType : item.skipType) {
             case SkipType.alwaysSkip:
               onSkip(item);
               break;
@@ -155,33 +172,31 @@ mixin BlockMixin on GetxController {
     if (list.isNotEmpty) {
       try {
         final duration = list.first.videoDuration ?? timeLength!;
-        // segmentList
-        _segmentList.addAll(
-          list
-              .where(
-                (item) =>
-                    blockConfig.enableList.contains(item.category) &&
-                    item.segment[1] >= item.segment[0],
-              )
-              .map(
-                (item) {
-                  final segmentModel = SegmentModel.fromItemModel(
-                    item,
-                    isBlock ? blockConfig : null,
-                  );
-                  if (segmentModel.segment == const (0, 0)) {
-                    videoLabel?.value +=
-                        '${videoLabel!.value.isNotEmpty ? '/' : ''}${segmentModel.segmentType.title}';
-                  }
+        final added = list
+            .where(
+              (item) =>
+                  blockConfig.enableList.contains(item.category) &&
+                  item.segment[1] >= item.segment[0],
+            )
+            .map(
+              (item) {
+                final segmentModel = SegmentModel.fromItemModel(
+                  item,
+                  isBlock ? blockConfig : null,
+                );
+                if (segmentModel.segment == const (0, 0)) {
+                  videoLabel?.value +=
+                      '${videoLabel!.value.isNotEmpty ? '/' : ''}${segmentModel.segmentType.title}';
+                }
 
-                  return segmentModel;
-                },
-              ),
-        );
+                return segmentModel;
+              },
+            )
+            .toList();
+        _segmentList.insertAll(0, added);
 
-        // _segmentProgressList
         segmentProgressList.addAll(
-          _segmentList.map((e) {
+          added.map((e) {
             double start = (e.segment.$1 / duration).clamp(0.0, 1.0);
             double end = (e.segment.$2 / duration).clamp(0.0, 1.0);
             return Segment(
@@ -469,6 +484,7 @@ mixin BlockMixin on GetxController {
   }
 
   void cancelBlockListener() {
+    _pendingBlockInit = null;
     if (_blockListener != null) {
       _blockListener!.cancel();
       _blockListener = null;
@@ -476,8 +492,19 @@ mixin BlockMixin on GetxController {
   }
 
   void resetBlock() {
+    _blockGeneration++;
     cancelBlockListener();
     _lastBlockPos = null;
+    for (var i = listData.length - 1; i >= 0; i--) {
+      final item = listData[i];
+      if (item is! SegmentModel) continue;
+      listData.removeAt(i);
+      listKey.currentState?.removeItem(
+        i,
+        (_, animation) => buildItem(item, animation),
+      );
+    }
+    if (listData.isEmpty) _stopSkipTimer();
     videoLabel?.value = '';
     _segmentList.clear();
     segmentProgressList.clear();
@@ -495,7 +522,8 @@ mixin BlockMixin on GetxController {
   ///   （对齐 checkTimeDanmakuSkip）；
   /// - 数量上限 [_maxDanmakuSegments]。
   void addDanmakuSegments(List<DanmakuElem> elems) {
-    if (isClosed || danmakuSkipType == SkipType.disable) return;
+    final skipType = danmakuSkipType;
+    if (isClosed || skipType == SkipType.disable) return;
     final durationMs = timeLength ?? 0;
     if (durationMs <= 0) return;
 
@@ -506,10 +534,14 @@ mixin BlockMixin on GetxController {
       if (_danmakuSegmentCount >= _maxDanmakuSegments) break;
 
       final content = elem.content;
-      final targetSec = parseTargetTimeFromDanmaku(content, elem.progress / 1000);
+      final targetSec = parseTargetTimeFromDanmaku(
+        content,
+        elem.progress / 1000,
+      );
       if (targetSec == null) continue;
 
       final startMs = elem.progress + _danmakuStartDelayMs;
+      if (targetSec > durationMs / 1000) continue;
       final endMs = (targetSec * 1000).round();
       // 起点已过：插件只在弹幕出现时触发，拖进度条跨窗口加载的历史
       // 弹幕不应生成片段（否则 alwaysSkip 会瞬间把用户拽走）
@@ -529,7 +561,7 @@ mixin BlockMixin on GetxController {
         uuid: 'danmaku-${elem.id}-${elem.progress}',
         segmentType: SegmentType.sponsor,
         segment: (startMs, endMs),
-        skipType: danmakuSkipType,
+        skipType: skipType,
         isDanmaku: true,
       );
       _segmentList.add(model);
@@ -555,7 +587,7 @@ mixin BlockMixin on GetxController {
       if (start == end) {
         continue;
       } else if (start - pos < 100) {
-        if (switch (i.skipType) {
+        if (switch (i.isDanmaku ? danmakuSkipType : i.skipType) {
           .alwaysSkip => true,
           .skipOnce => !i.hasSkipped,
           _ => false,
@@ -577,9 +609,7 @@ mixin BlockMixin on GetxController {
   @override
   void onClose() {
     _stopSkipTimer();
-    if (blockConfig.enableBlock) {
-      resetBlock();
-    }
+    resetBlock();
     super.onClose();
   }
 }

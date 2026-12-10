@@ -91,8 +91,9 @@ abstract final class SponsorBlock {
           // 严格过滤 cid（null 丢弃）：宁漏勿错，避免跨分 P 片段误跳
           return Success(
             list
-                .map((i) => SegmentItemModel.fromJson(i))
-                .where((i) => i.cid == '$cid')
+                .whereType<Map<String, dynamic>>()
+                .where((item) => item['cid'] == '$cid')
+                .map(SegmentItemModel.fromJson)
                 .toList(),
           );
         }

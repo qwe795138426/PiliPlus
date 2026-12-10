@@ -103,8 +103,14 @@ int? parseOffsetTime(String text) {
     final offset = match.group(2);
     final suffix = match.group(3);
 
-    if (offset != null && offset.isNotEmpty && (direction != null || suffix != null)) {
-      return int.parse(offset) * 5;
+    if (offset != null &&
+        offset.isNotEmpty &&
+        (direction != null || suffix != null)) {
+      final count = int.tryParse(offset);
+      if (count == null || count < 0 || count > 0x7FFFFFFFFFFFFFFF ~/ 5) {
+        return null;
+      }
+      return count * 5;
     }
   }
 

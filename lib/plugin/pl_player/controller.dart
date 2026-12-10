@@ -419,7 +419,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// 弹幕批次加载完成回调（含本批实际入库的弹幕）。
   /// 由持页控制器（如 VideoDetailController）注入，
   /// 用于弹幕时间点跳过（Re:BilibiliSponsorBlock danmakuSkip 移植）。
-  void Function(List<DanmakuElem> elems)? onDanmakuLoaded;
+  void Function(int cid, List<DanmakuElem> elems)? onDanmakuLoaded;
 
   late final mergeDanmaku = Pref.mergeDanmaku;
   late final String midHash = getCrc32(

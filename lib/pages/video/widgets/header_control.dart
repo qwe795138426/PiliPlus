@@ -1796,7 +1796,7 @@ class HeaderControlState extends State<HeaderControl>
                       ),
                     ),
                 ],
-                if (plPlayerController.enableBlock)
+                if (videoDetailCtr.showBlockControls)
                   Obx(
                     () => videoDetailCtr.segmentProgressList.isNotEmpty
                         ? SizedBox(

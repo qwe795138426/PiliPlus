@@ -403,7 +403,11 @@ class VideoDetailController extends GetxController
     super.onInit();
     args = Get.arguments;
     // 弹幕时间点跳过（Re:BilibiliSponsorBlock danmakuSkip 移植）
-    plPlayerController.onDanmakuLoaded = addDanmakuSegments;
+    if (danmakuSkipType != SkipType.disable) {
+      plPlayerController.onDanmakuLoaded = (sourceCid, elems) {
+        if (sourceCid == cid.value) addDanmakuSegments(elems);
+      };
+    }
     videoType = args['videoType'];
     if (videoType == VideoType.pgc) {
       if (!isLoginVideo) {
@@ -804,7 +808,7 @@ class VideoDetailController extends GetxController
 
     if (isClosed) return;
 
-    if (plPlayerController.enableBlock) {
+    if (showBlockControls) {
       initSkip();
     }
 
@@ -1332,9 +1336,7 @@ class VideoDetailController extends GetxController
     vttSubtitles.clear();
 
     // sponsor block（含弹幕时间点片段：即使 SB 关闭，弹幕跳过开启时也需清理）
-    if (blockConfig.enableBlock || danmakuSkipType != SkipType.disable) {
-      resetBlock();
-    }
+    resetBlock();
 
     // view point
     if (plPlayerController.showViewPoints) {
@@ -1437,10 +1439,13 @@ class VideoDetailController extends GetxController
     }
   }
 
+  bool get showBlockControls =>
+      plPlayerController.enableBlock || danmakuSkipType != SkipType.disable;
+
   @pragma('vm:notify-debugger-on-exception')
   bool onSkipSegment() {
     try {
-      if (plPlayerController.enableBlock) {
+      if (showBlockControls) {
         if (listData.lastOrNull case final SegmentModel item) {
           onSkip(item);
           onRemoveItem(listData.indexOf(item), item);

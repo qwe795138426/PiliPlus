@@ -30,15 +30,16 @@ class PlDanmakuController {
   // 已请求的段落标记
   late final Set<int> _requestedSeg = HashSet();
 
+  bool _disposed = false;
+
   void dispose() {
+    _disposed = true;
     _dmSegMap.clear();
     _requestedSeg.clear();
   }
 
   Future<void> queryDanmaku(int segmentIndex) async {
-    if (_isFileSource) {
-      return;
-    }
+    if (_isFileSource || _disposed) return;
     if (_requestedSeg.contains(segmentIndex)) {
       return;
     }
@@ -48,6 +49,7 @@ class PlDanmakuController {
       segmentIndex: segmentIndex + 1,
     );
 
+    if (_disposed) return;
     if (res case Success(:final response)) {
       if (response.state == 1) {
         _plPlayerController.dmState.add(_cid);
@@ -59,9 +61,10 @@ class PlDanmakuController {
   }
 
   void handleDanmaku(List<DanmakuElem> elems) {
-    if (elems.isEmpty) return;
+    if (_disposed || elems.isEmpty) return;
     final uniques = HashMap<String, DanmakuElem>();
-    final validElems = List<DanmakuElem>.empty(growable: true);
+    final onLoaded = _plPlayerController.onDanmakuLoaded;
+    final validElems = onLoaded == null ? null : <DanmakuElem>[];
 
     final filters = _plPlayerController.filters;
     final shouldFilter = filters.count != 0;
@@ -88,12 +91,12 @@ class PlDanmakuController {
 
       final int pos = element.progress ~/ 100; //每0.1秒存储一次
       (_dmSegMap[pos] ??= []).add(element);
-      validElems.add(element);
+      validElems?.add(element);
     }
 
     // 弹幕时间点跳过：将实际入库的弹幕交给页面控制器解析
-    if (validElems.isNotEmpty) {
-      _plPlayerController.onDanmakuLoaded?.call(validElems);
+    if (validElems != null && validElems.isNotEmpty) {
+      onLoaded!(_cid, validElems);
     }
   }
 

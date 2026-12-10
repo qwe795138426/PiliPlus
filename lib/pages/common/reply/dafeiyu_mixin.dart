@@ -21,11 +21,9 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
   /// mid -> 判定结果（本会话内跨页缓存）
   final RxMap<int, DafeiyuJudgeResult> dafeiyuVerdicts = RxMap();
 
-  /// 人工点开「显示」的 mid（会话内）
-  final Set<int> _dafeiyuRevealed = {};
-
-  /// 推广关键词（BSB 插件 sponsorRegex 规则）命中：mid -> 明细
-  final RxMap<int, List<SponsorRegexMatch>> dafeiyuPromo = RxMap();
+  /// 推广关键词命中：评论 ID -> 明细
+  final Map<int, List<SponsorRegexMatch>> dafeiyuPromo = {};
+  int _analyseGeneration = 0;
 
   bool get dafeiyuEnabled => Pref.dafeiyuEnabled;
 
@@ -36,13 +34,13 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
   }
 
   void _dafeiyuAnalyse(List<ReplyInfo> list) {
-    if (!Pref.dafeiyuEnabled) return;
-    final isRefresh = page == 1;
-    if (isRefresh) {
+    if (isClosed) return;
+    if (page == 1) {
+      _analyseGeneration++;
       dafeiyuVerdicts.clear();
       dafeiyuPromo.clear();
-      _dafeiyuRevealed.clear();
     }
+    if (!Pref.dafeiyuEnabled) return;
     // 收集本页全部条目（含内联楼中楼）用于点名分析
     final all = <DafeiyuCommentItem>[];
     final tops = <ReplyInfo>[];
@@ -78,13 +76,12 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
     // 推广关键词层（独立开关）
     if (Pref.dafeiyuPromoEnabled) {
       for (final r in tops) {
-        final mid = r.mid.toInt();
         final hits = matchSponsorRules(
           r.content.message,
           minMatches: Pref.dafeiyuPromoMinMatches,
         );
         if (hits.isNotEmpty) {
-          dafeiyuPromo[mid] = hits;
+          dafeiyuPromo[r.id.toInt()] = hits;
         }
       }
     }
@@ -144,7 +141,9 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
           )
           .toList();
       if (borderline.isNotEmpty) {
-        unawaited(_enrichWithAvatars(borderline, threshold));
+        unawaited(
+          _enrichWithAvatars(borderline, threshold, _analyseGeneration),
+        );
       }
     }
   }
@@ -152,6 +151,7 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
   Future<void> _enrichWithAvatars(
     Iterable<_JudgeInput> inputs,
     double threshold,
+    int generation,
   ) async {
     String? oidKey;
     try {
@@ -162,6 +162,12 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
     final upId = upMid?.toInt();
     for (final input in inputs) {
       final blue = await _fetchAvatarBlue(input.account.face!);
+      if (isClosed ||
+          generation != _analyseGeneration ||
+          !Pref.dafeiyuEnabled ||
+          !Pref.dafeiyuShowAvatar) {
+        return;
+      }
       if (blue == null) continue;
       input.account = DafeiyuAccount(
         mid: input.account.mid,
@@ -174,6 +180,7 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
         avatarBlue: blue,
       );
       dafeiyuVerdicts[input.account.mid] = input.run();
+      loadingState.refresh();
       // 头像加分后达标同样记前科（与首次打分路径一致）
       if (oidKey != null && upId != input.account.mid) {
         if (input.result.raw >= threshold) {
@@ -190,43 +197,37 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
     if (mid == upId) return 0;
     final seen = dafeiyuPrior[mid];
     if (seen == null || seen.isEmpty) return 0;
-    if (currentOid != null) seen.remove(currentOid);
-    return seen.length;
+    return seen.length - (seen.contains(currentOid) ? 1 : 0);
   }
 
   /// 是否隐藏该条评论（视图层在 itemBuilder 中调用）
   bool dafeiyuShouldHide(ReplyInfo item) {
     if (!Pref.dafeiyuEnabled) return false;
     final mid = item.mid.toInt();
-    if (_dafeiyuRevealed.contains(mid)) return false;
-    if (dafeiyuWhitelist().contains(mid.toString())) return false;
-    if (upMid != null && mid == upMid!.toInt()) return false;
-    final verdict = dafeiyuVerdicts[mid];
-    final isFish =
-        verdict != null && levelOf(verdict.score, Pref.dafeiyuThreshold) == DafeiyuLevel.fish;
-    if (isFish) return true;
-    if (Pref.dafeiyuPromoEnabled && dafeiyuPromo.containsKey(mid)) return true;
-    return false;
+    if (dafeiyuWhitelist().contains(mid.toString()) || mid == upMid?.toInt()) {
+      return false;
+    }
+    return _isFish(mid) ||
+        (Pref.dafeiyuPromoEnabled && dafeiyuPromo.containsKey(item.id.toInt()));
   }
 
   bool get dafeiyuShowPlaceholder => Pref.dafeiyuShowPlaceholder;
 
-  /// 隐藏原因种类：'fish'（机器人评分）或 'promo'（推广关键词）
-  String dafeiyuHideKind(int mid) =>
-      Pref.dafeiyuPromoEnabled &&
-              dafeiyuPromo.containsKey(mid) &&
-              !dafeiyuVerdicts.containsKey(mid)
-          ? 'promo'
-          : 'fish';
+  bool _isFish(int mid) {
+    final verdict = dafeiyuVerdicts[mid];
+    return verdict != null && verdict.score >= Pref.dafeiyuThreshold;
+  }
 
-  void dafeiyuReveal(int mid) => _dafeiyuRevealed.add(mid);
+  bool dafeiyuHiddenByPromo(ReplyInfo item) => !_isFish(item.mid.toInt());
 
   Future<double?> _fetchAvatarBlue(String faceUrl) async {
     HttpClient? client;
     try {
       final src = faceUrl.split('@').first;
       final uri = Uri.parse(
-        src.startsWith('//') ? 'https:$src' : src.replaceFirst('http:', 'https:'),
+        src.startsWith('//')
+            ? 'https:$src'
+            : src.replaceFirst('http:', 'https:'),
       );
       client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
       final request = await client.getUrl(uri);
@@ -256,7 +257,9 @@ Future<double?> decodeAvatarBlue(Uint8List bytes) async {
       targetHeight: 32,
     );
     final frame = await codec.getNextFrame();
-    final data = await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    final data = await frame.image.toByteData(
+      format: ui.ImageByteFormat.rawRgba,
+    );
     frame.image.dispose();
     codec.dispose();
     if (data == null) return null;

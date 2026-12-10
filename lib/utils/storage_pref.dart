@@ -383,8 +383,7 @@ abstract final class Pref {
       _setting.put(SettingBoxKey.dafeiyuShowPlaceholder, value);
 
   static List<String> get dafeiyuWhitelist =>
-      (_setting.get(SettingBoxKey.dafeiyuWhitelist) as List?)
-          ?.cast<String>() ??
+      (_setting.get(SettingBoxKey.dafeiyuWhitelist) as List?)?.cast<String>() ??
       const [];
 
   static String get blockServer => _setting.get(

@@ -12,11 +12,11 @@ import 'package:PiliPlus/pages/common/fab_mixin.dart';
 import 'package:PiliPlus/pages/common/reply/reply_footer_mixin.dart';
 import 'package:PiliPlus/pages/common/reply/vote/reply_vote_item.dart';
 import 'package:PiliPlus/pages/video/reply/controller.dart';
+import 'package:PiliPlus/pages/video/reply/widgets/dafeiyu_hidden_tile.dart';
 import 'package:PiliPlus/pages/video/reply/widgets/reply_item_grpc.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:PiliPlus/pages/video/reply/widgets/dafeiyu_hidden_tile.dart';
 
 class VideoReplyPanel extends StatefulWidget {
   const VideoReplyPanel({
@@ -198,9 +198,11 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
                     return const SizedBox.shrink();
                   }
                   final mid = item.mid.toInt();
-                  if (controller.dafeiyuHideKind(mid) == 'promo') {
-                    final promo = controller.dafeiyuPromo[mid] ?? const [];
+                  if (controller.dafeiyuHiddenByPromo(item)) {
+                    final promo =
+                        controller.dafeiyuPromo[item.id.toInt()] ?? const [];
                     return DafeiyuHiddenTile(
+                      key: ValueKey(item.id),
                       realChild: child,
                       kind: 'promo',
                       reason: promo.map((e) => e.ruleName).toSet().join('、'),
@@ -208,6 +210,7 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
                   }
                   final verdict = controller.dafeiyuVerdicts[mid];
                   return DafeiyuHiddenTile(
+                    key: ValueKey(item.id),
                     realChild: child,
                     score: verdict?.score,
                     reason: verdict?.reasons.isNotEmpty == true

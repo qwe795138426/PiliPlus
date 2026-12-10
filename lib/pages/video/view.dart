@@ -1489,7 +1489,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         }),
         manualPlayerWidget(height),
 
-        if (videoDetailController.plPlayerController.enableBlock ||
+        if (videoDetailController.showBlockControls ||
             videoDetailController.continuePlayingPart)
           Positioned(
             left: 16,

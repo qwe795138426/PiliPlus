@@ -6,6 +6,7 @@ class DafeiyuHiddenTile extends StatefulWidget {
   final Widget realChild;
   final double? score;
   final String? reason;
+
   /// 'fish'（默认，大肥鱼）或 'promo'（推广关键词）
   final String kind;
   const DafeiyuHiddenTile({
@@ -47,9 +48,9 @@ class _DafeiyuHiddenTileState extends State<DafeiyuHiddenTile> {
               child: Text(
                 widget.kind == 'promo'
                     ? '已隐藏疑似推广评论'
-                        '${widget.reason != null ? '（${widget.reason}）' : ''}，点击显示'
+                          '${widget.reason != null ? '（${widget.reason}）' : ''}，点击显示'
                     : '已隐藏疑似 AI 机器人评论（大肥鱼 ${widget.score?.round() ?? '-'} 分'
-                        '${widget.reason != null ? ' · ${widget.reason}' : ''}），点击显示',
+                          '${widget.reason != null ? ' · ${widget.reason}' : ''}），点击显示',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

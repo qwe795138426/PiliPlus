@@ -83,6 +83,11 @@ void main() {
       expect(parseTargetTimeFromDanmaku('时间2:15:30.5', 100), 8130);
     });
 
+    test('过大的偏移量不会抛异常或发生整数溢出', () {
+      expect(parseOffsetTime('右999999999999999999999下'), isNull);
+      expect(parseOffsetTime('右9223372036854775807下'), isNull);
+    });
+
     test('无法解析', () {
       expect(parseTargetTimeFromDanmaku('哈哈哈哈', 10), isNull);
       expect(parseTargetTimeFromDanmaku('一百二十秒', 0), isNull);

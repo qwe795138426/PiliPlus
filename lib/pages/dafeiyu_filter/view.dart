@@ -36,21 +36,20 @@ class _DafeiyuFilterPageState extends State<DafeiyuFilterPage> {
     String? subtitle,
     required bool value,
     required ValueChanged<bool> onChanged,
-  }) =>
-      ListTile(
-        dense: true,
-        onTap: () => onChanged(!value),
-        title: Text(title),
-        subtitle: subtitle == null ? null : Text(subtitle),
-        trailing: Transform.scale(
-          alignment: Alignment.centerRight,
-          scale: 0.8,
-          child: Switch(
-            value: value,
-            onChanged: onChanged,
-          ),
-        ),
-      );
+  }) => ListTile(
+    dense: true,
+    onTap: () => onChanged(!value),
+    title: Text(title),
+    subtitle: subtitle == null ? null : Text(subtitle),
+    trailing: Transform.scale(
+      alignment: Alignment.centerRight,
+      scale: 0.8,
+      child: Switch(
+        value: value,
+        onChanged: onChanged,
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -106,7 +105,8 @@ class _DafeiyuFilterPageState extends State<DafeiyuFilterPage> {
           const Divider(),
           _switchTile(
             title: '推广评论识别',
-            subtitle: '来自 BilibiliSponsorBlock 插件的本地正则规则'
+            subtitle:
+                '来自 BilibiliSponsorBlock 插件的本地正则规则'
                 '（购物节日、恰饭暗示、优惠券等 10 类），默认关闭',
             value: _promoEnabled,
             onChanged: (v) {
@@ -154,8 +154,9 @@ class _DafeiyuFilterPageState extends State<DafeiyuFilterPage> {
                 FilledButton(
                   onPressed: () async {
                     final uid = _uidController.text.trim();
-                    if (uid.isEmpty) return;
-                    await dafeiyuWhitelistAdd(uid);
+                    if ((int.tryParse(uid) ?? 0) <= 0) return;
+                    await dafeiyuWhitelistAdd(int.parse(uid).toString());
+                    if (!mounted) return;
                     _uidController.clear();
                     setState(() => _whitelist = dafeiyuWhitelist());
                   },
@@ -176,6 +177,7 @@ class _DafeiyuFilterPageState extends State<DafeiyuFilterPage> {
                         label: Text(uid),
                         onDeleted: () async {
                           await dafeiyuWhitelistRemove(uid);
+                          if (!mounted) return;
                           setState(() => _whitelist = dafeiyuWhitelist());
                         },
                       ),

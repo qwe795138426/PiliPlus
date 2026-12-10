@@ -40,12 +40,13 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   final _textController = TextEditingController();
   double _blockLimit = Pref.blockLimit;
   final _blockSettings = Pref.blockSettings;
-  late final _danmakuSkipType = (SkipType.values.any(
-    (e) => e.name == Pref.danmakuSkipType,
-  )
-      ? Pref.danmakuSkipType
-      : SkipType.disable.name)
-      .obs;
+  late final _danmakuSkipType =
+      (SkipType.values.any(
+                (e) => e.name == Pref.danmakuSkipType,
+              )
+              ? Pref.danmakuSkipType
+              : SkipType.disable.name)
+          .obs;
   final List<Color> _blockColor = Pref.blockColor;
   String _userId = Pref.blockUserID;
   bool _blockToast = Pref.blockToast;
@@ -340,7 +341,10 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                     children: _serverPresets
                         .map(
                           (preset) => ActionChip(
-                            label: Text(preset.$1, style: const TextStyle(fontSize: 12)),
+                            label: Text(
+                              preset.$1,
+                              style: const TextStyle(fontSize: 12),
+                            ),
                             tooltip: preset.$2,
                             onPressed: () => _textController.text = preset.$2,
                           ),
@@ -529,8 +533,8 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
         slivers: [
           dividerL,
           SliverToBoxAdapter(
-              child: _serverStatusItem(theme, titleStyle, subTitleStyle),
-            ),
+            child: _serverStatusItem(theme, titleStyle, subTitleStyle),
+          ),
           dividerL,
           SliverToBoxAdapter(
             child: _blockLimitItem(theme, titleStyle, subTitleStyle),

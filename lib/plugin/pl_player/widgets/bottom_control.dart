@@ -116,7 +116,7 @@ class BottomControl extends StatelessWidget {
                         onExit: enableHover ? _onExit : null,
                       ),
                     ),
-                    if (controller.enableBlock &&
+                    if (videoDetailController.showBlockControls &&
                         videoDetailController.segmentProgressList.isNotEmpty)
                       Positioned(
                         left: 0,
