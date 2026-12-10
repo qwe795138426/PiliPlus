@@ -63,6 +63,24 @@ void main() {
       expect(parseTargetTimeFromDanmaku('右滑4次', 60), 80);
       expect(parseTargetTimeFromDanmaku('👉3', 200), 215);
       expect(parseTargetTimeFromDanmaku('3下', 100), 115);
+      // JS truthy 语义：偏移 0 为 falsy，视为解析失败（对拍原版确认）
+      expect(parseTargetTimeFromDanmaku('向右0下', 100), isNull);
+      expect(parseTargetTimeFromDanmaku('👉0', 100), isNull);
+      expect(parseTargetTimeFromDanmaku('右0', 100), isNull);
+    });
+
+    test('与原版 JS 引擎对拍样例（60 例中的其余代表性边界）', () {
+      // 以下期望值均由原版 danmakusUtils.ts 在 node 下实测得出
+      expect(parseTargetTimeFromDanmaku('6；30', 100), 390);
+      expect(parseTargetTimeFromDanmaku('11：60', 100), 720);
+      expect(parseTargetTimeFromDanmaku('120秒', 100), 0);
+      expect(parseTargetTimeFromDanmaku('99:59', 100), 5999);
+      expect(parseTargetTimeFromDanmaku('跳到2:15:30', 100), 8130);
+      expect(parseTargetTimeFromDanmaku('两小时十三分五十六秒', 100), 8036);
+      expect(parseTargetTimeFromDanmaku('拾贰', 100), isNull);
+      expect(parseTargetTimeFromDanmaku('零分零秒', 100), 0);
+      expect(parseTargetTimeFromDanmaku('88:88:88', 100), 322168);
+      expect(parseTargetTimeFromDanmaku('时间2:15:30.5', 100), 8130);
     });
 
     test('无法解析', () {

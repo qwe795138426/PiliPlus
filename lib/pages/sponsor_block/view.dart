@@ -40,7 +40,12 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   final _textController = TextEditingController();
   double _blockLimit = Pref.blockLimit;
   final _blockSettings = Pref.blockSettings;
-  late final _danmakuSkipType = Pref.danmakuSkipType.obs;
+  late final _danmakuSkipType = (SkipType.values.any(
+    (e) => e.name == Pref.danmakuSkipType,
+  )
+      ? Pref.danmakuSkipType
+      : SkipType.disable.name)
+      .obs;
   final List<Color> _blockColor = Pref.blockColor;
   String _userId = Pref.blockUserID;
   bool _blockToast = Pref.blockToast;

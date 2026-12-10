@@ -18,11 +18,29 @@ final RegExp _chineseNumberRegex = RegExp(
   r'[零一二三四五六七八九两壹贰叁肆伍陆柒捌玖十百千万]+',
 );
 
+/// 快速预筛：不含阿拉伯数字且不含中文数字的文本不可能解析出时间
+/// （时间正则至少需要一个数字位；偏移正则需要 `\d+`），直接返回 null。
+final RegExp _timeTokenRegex = RegExp(
+  r'[0-9零一二三四五六七八九两壹贰叁肆伍陆柒捌玖十百千万]',
+);
+
+/// 时间正则（对齐插件 parseTime；提升到顶层避免每次调用重新编译）
+final RegExp _danmakuTimeMatchingRegex = RegExp(
+  r'(?:(\d{1,2})\s*(?:(小时|h|H)|(:|：|；|;|\.|-|—))\s*)?'
+  r'(?:(\d{1,2})\s*(分钟|分|:|：|；|;|\.|-|—|m|M)\s*)?'
+  r'(?:(\d{1,2}|整)\s*(秒|s|S)?)',
+);
+
+/// 偏移正则（对齐插件 parseOffsetTime）
+final RegExp _danmakuOffsetRegex = RegExp(kDanmakuOffsetMatchingRegexPattern);
+
 /// 解析弹幕文本中的目标时间（秒）。
 ///
 /// [currentTimeSec] 为弹幕出现的时间（秒），仅用于相对偏移。
 /// 无法解析时返回 null。
 num? parseTargetTimeFromDanmaku(String text, num currentTimeSec) {
+  if (!_timeTokenRegex.hasMatch(text)) return null;
+
   text = text.replaceAllMapped(
     _chineseNumberRegex,
     (match) => parseChineseNumber(match[0]!),
@@ -33,7 +51,8 @@ num? parseTargetTimeFromDanmaku(String text, num currentTimeSec) {
     return directParsedTime;
   } else {
     final offsetParsedTime = parseOffsetTime(text);
-    if (offsetParsedTime != null) {
+    // 对齐 JS truthy 语义：0 为 falsy（「向右0下」偏移为零，无跳转意义）
+    if (offsetParsedTime != null && offsetParsedTime > 0) {
       return offsetParsedTime + currentTimeSec;
     }
   }
@@ -45,13 +64,7 @@ num? parseTargetTimeFromDanmaku(String text, num currentTimeSec) {
 /// 仅当「秒」位存在，且带后缀（秒/s/S）或分钟/小时位存在时才有效；
 /// 「整」须跟在分钟/小时之后（如「3分整」）。
 int? parseTime(String text) {
-  final danmakuTimeMatchingRegex = RegExp(
-    r'(?:(\d{1,2})\s*(?:(小时|h|H)|(:|：|；|;|\.|-|—))\s*)?'
-    r'(?:(\d{1,2})\s*(分钟|分|:|：|；|;|\.|-|—|m|M)\s*)?'
-    r'(?:(\d{1,2}|整)\s*(秒|s|S)?)',
-  );
-
-  for (final match in danmakuTimeMatchingRegex.allMatches(text)) {
+  for (final match in _danmakuTimeMatchingRegex.allMatches(text)) {
     final hours = match.group(1);
     final hourSpecificSuffix = match.group(2);
     final minutes = match.group(4);
@@ -85,9 +98,7 @@ int? parseTime(String text) {
 ///
 /// 「向右x下」等价于 x*5 秒。
 int? parseOffsetTime(String text) {
-  final regex = RegExp(kDanmakuOffsetMatchingRegexPattern);
-
-  for (final match in regex.allMatches(text)) {
+  for (final match in _danmakuOffsetRegex.allMatches(text)) {
     final direction = match.group(1);
     final offset = match.group(2);
     final suffix = match.group(3);

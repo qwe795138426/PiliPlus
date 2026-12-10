@@ -57,13 +57,14 @@ mixin BlockMixin on GetxController {
   /// 弹幕出现到片段生效的延迟（插件对普通弹幕取 1s）
   static const int _danmakuStartDelayMs = 1000;
 
-  late final SkipType danmakuSkipType = () {
+  /// 实时读取（设置变更立即生效；脏数据回退禁用）
+  SkipType get danmakuSkipType {
     try {
       return SkipType.values.byName(Pref.danmakuSkipType);
     } catch (_) {
       return SkipType.disable;
     }
-  }();
+  }
 
   RxString? get videoLabel => null;
   Player? get player;
@@ -99,8 +100,9 @@ mixin BlockMixin on GetxController {
     if (isClosed) return;
     if (_segmentList.isNotEmpty) {
       _blockListener?.cancel();
+      _blockListener = null;
       await player?.stream.buffer.first;
-      if (isClosed) return;
+      if (isClosed || _blockListener != null) return;
       _blockListener = player?.stream.position.listen(_onPosChanged);
     }
   }
@@ -498,6 +500,8 @@ mixin BlockMixin on GetxController {
     if (durationMs <= 0) return;
 
     int added = 0;
+    // 允许 2s 容差：弹幕批次异步加载期间播放仍在继续
+    final minStartMs = currPosInMilliseconds - 2000;
     for (final elem in elems) {
       if (_danmakuSegmentCount >= _maxDanmakuSegments) break;
 
@@ -507,6 +511,9 @@ mixin BlockMixin on GetxController {
 
       final startMs = elem.progress + _danmakuStartDelayMs;
       final endMs = (targetSec * 1000).round();
+      // 起点已过：插件只在弹幕出现时触发，拖进度条跨窗口加载的历史
+      // 弹幕不应生成片段（否则 alwaysSkip 会瞬间把用户拽走）
+      if (startMs < minStartMs) continue;
       // 目标过近或超出时长（对齐插件：targetTime < startTime + 5 / > duration）
       if (endMs < startMs + 5000 || endMs > durationMs) continue;
       // 已有片段覆盖起点附近 ±5s（对齐 isSegmentMarkedNearCurrentTime）
