@@ -413,7 +413,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   late RuleFilter filters = Pref.danmakuFilterRule;
   // 关联弹幕控制器
   DanmakuController<DanmakuExtra>? danmakuController;
-  bool showDanmaku = true;
+  final _showDanmaku = true.obs;
+  bool get showDanmaku => _showDanmaku.value;
+  set showDanmaku(bool value) => _showDanmaku.value = value;
   Set<int> dmState = <int>{};
 
   /// 弹幕批次加载完成回调（含本批实际入库的弹幕）。
