@@ -774,7 +774,18 @@ class HeaderControlState extends State<HeaderControl>
     BuildContext context, {
     required NativePlayer player,
   }) {
-    final hwdec = player.getProperty('hwdec-current');
+    String readProperty(String name) {
+      final value = player.getProperty(name);
+      return value.isEmpty ? '—' : value;
+    }
+
+    final hwdec = readProperty('hwdec-current');
+    final diagnostics = [
+      ('实际解码', hwdec == 'no' ? '软件解码 (no)' : hwdec),
+      ('视频输出', readProperty('current-vo')),
+      ('解码器丢帧', readProperty('decoder-frame-drop-count')),
+      ('视频输出丢帧', readProperty('frame-drop-count')),
+    ];
     final volume = player.getProperty('volume');
     showDialog(
       context: context,
@@ -791,6 +802,13 @@ class HeaderControlState extends State<HeaderControl>
               child: SingleChildScrollView(
                 child: Column(
                   children: [
+                    for (final (label, value) in diagnostics)
+                      ListTile(
+                        dense: true,
+                        title: Text(label),
+                        subtitle: Text(value),
+                        onTap: () => Utils.copyText('$label\n$value'),
+                      ),
                     ListTile(
                       dense: true,
                       title: const Text("Resolution"),
@@ -844,12 +862,6 @@ class HeaderControlState extends State<HeaderControl>
                       title: const Text("Volume"),
                       subtitle: Text(volume),
                       onTap: () => Utils.copyText('Volume\n$volume'),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text('hwdec'),
-                      subtitle: Text(hwdec),
-                      onTap: () => Utils.copyText('hwdec\n$hwdec'),
                     ),
                   ],
                 ),
