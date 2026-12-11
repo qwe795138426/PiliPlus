@@ -10,4 +10,19 @@ enum BtmProgressBehavior implements EnumWithLabel {
   @override
   final String label;
   const BtmProgressBehavior(this.label);
+
+  bool showWithoutControls({
+    required bool fullScreen,
+    required bool seeking,
+    required bool oledFullScreen,
+  }) {
+    if (seeking) return true;
+    if (fullScreen && oledFullScreen) return false;
+    return switch (this) {
+      .alwaysShow => true,
+      .alwaysHide => false,
+      .onlyShowFullScreen => fullScreen,
+      .onlyHideFullScreen => !fullScreen,
+    };
+  }
 }

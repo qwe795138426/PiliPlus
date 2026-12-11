@@ -892,6 +892,10 @@ abstract final class Pref {
   static bool get enableLongShowControl =>
       _setting.get(SettingBoxKey.enableLongShowControl, defaultValue: false);
 
+  static bool get oledFullScreen =>
+      Platform.isAndroid &&
+      _setting.get(SettingBoxKey.oledFullScreen, defaultValue: false);
+
   static double get bufferSize =>
       _setting.get(SettingBoxKey.bufferSize, defaultValue: 4.0);
 

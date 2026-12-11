@@ -354,6 +354,7 @@ List<SettingsModel> get styleSettings => [
   SwitchModel(
     leading: const Icon(Icons.invert_colors),
     title: '纯黑主题',
+    subtitle: '深色模式下使用纯黑的页面背景',
     setKey: SettingBoxKey.isPureBlackTheme,
     defaultVal: false,
     onChanged: (value) {

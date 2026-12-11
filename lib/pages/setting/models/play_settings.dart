@@ -384,6 +384,14 @@ List<SettingsModel> get playSettings => [
     getSubtitle: () => '当前全屏方向：${Pref.fullScreenMode.desc}',
     onTap: _showFullScreenModeDialog,
   ),
+  if (Platform.isAndroid)
+    const SwitchModel(
+      title: 'OLED 全屏保护',
+      subtitle: '收起全屏播放控件后隐藏常驻进度条，拖动时临时显示',
+      leading: Icon(Icons.screen_lock_landscape_outlined),
+      setKey: SettingBoxKey.oledFullScreen,
+      defaultVal: false,
+    ),
   PopupModel(
     title: '底部进度条展示',
     leading: const Icon(Icons.border_bottom_outlined),

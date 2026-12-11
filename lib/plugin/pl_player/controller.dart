@@ -487,6 +487,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   late final String? hwdec = Pref.enableHA ? Pref.hardwareDecoding : null;
 
   late final progressType = Pref.btmProgressBehavior;
+  late final oledFullScreen = Pref.oledFullScreen;
   late final enableQuickDouble = Pref.enableQuickDouble;
   late final fullScreenGestureReverse = Pref.fullScreenGestureReverse;
 
@@ -1013,6 +1014,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _wakeLockTimer = null;
   }
 
+  void _updatePlayingWakeLock() {
+    WakelockPlus.toggle(enable: !Platform.isAndroid || !onlyPlayAudio.value);
+  }
+
   void _stopWakeLock() {
     WakelockPlus.disable();
     _updatePlaybackState(debugLabel: 'onVideoPaused');
@@ -1035,13 +1040,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     assert(_subscriptions == null);
     final stream = player.stream;
     _subscriptions = [
+      if (Platform.isAndroid)
+        onlyPlayAudio.listen((_) {
+          if (playerStatus.isPlaying) _updatePlayingWakeLock();
+        }),
+
       /// playing
       stream.playing.listen((bool playing) {
         if (playing) {
           playerStatus = .playing;
           _stopWakeLockTimer();
           _updatePlaybackState();
-          WakelockPlus.enable();
+          _updatePlayingWakeLock();
 
           if (_isAutoEnterPip) {
             if (_isCurrVideoPage) {
@@ -1109,7 +1119,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       stream.buffering.listen((bool buffering) {
         isBuffering.value = buffering;
         if (!playerStatus.isCompleted) {
-          _stopWakeLockTimer();
           _updatePlaybackState();
         }
       }),
