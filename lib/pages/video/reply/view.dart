@@ -12,7 +12,6 @@ import 'package:PiliPlus/pages/common/fab_mixin.dart';
 import 'package:PiliPlus/pages/common/reply/reply_footer_mixin.dart';
 import 'package:PiliPlus/pages/common/reply/vote/reply_vote_item.dart';
 import 'package:PiliPlus/pages/video/reply/controller.dart';
-import 'package:PiliPlus/pages/video/reply/widgets/dafeiyu_hidden_tile.dart';
 import 'package:PiliPlus/pages/video/reply/widgets/reply_item_grpc.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:get/get.dart';
@@ -202,21 +201,23 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
                   if (controller.dafeiyuHiddenByPromo(item)) {
                     final promo =
                         controller.dafeiyuPromo[item.id.toInt()] ?? const [];
-                    return DafeiyuHiddenTile(
+                    return ReplyFilterPlaceholder(
                       key: ValueKey(item.id),
-                      realChild: child,
-                      kind: 'promo',
-                      reason: promo.map((e) => e.ruleName).toSet().join('、'),
+                      message: '疑似推广评论已折叠',
+                      detail: promo.map((e) => e.ruleName).toSet().join('、'),
+                      child: child,
                     );
                   }
                   final verdict = controller.dafeiyuVerdicts[mid];
-                  return DafeiyuHiddenTile(
+                  return ReplyFilterPlaceholder(
                     key: ValueKey(item.id),
-                    realChild: child,
-                    score: verdict?.score,
-                    reason: verdict?.reasons.isNotEmpty == true
-                        ? verdict!.reasons.first.why
-                        : null,
+                    message: '疑似 AI 机器人评论已折叠',
+                    detail: [
+                      if (verdict != null) '${verdict.score.round()} 分',
+                      if (verdict?.reasons.firstOrNull case final reason?)
+                        reason.why,
+                    ].join(' · '),
+                    child: child,
                   );
                 }
                 if (item.id == controller.targetRootRpId) {

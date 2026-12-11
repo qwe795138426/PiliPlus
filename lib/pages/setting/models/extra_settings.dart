@@ -73,18 +73,6 @@ List<SettingsModel> get extraSettings => [
       onTap: (context) => Get.toNamed('/sponsorBlock'),
     ),
   ),
-  SplitModel(
-    normalModel: const NormalModel.split(
-      title: '大肥鱼识别',
-      subtitle: '点击配置',
-      leading: Icon(Icons.smart_toy_outlined),
-    ),
-    switchModel: SwitchModel.split(
-      defaultVal: true,
-      setKey: SettingBoxKey.dafeiyuEnabled,
-      onTap: (context) => Get.toNamed('/dafeiyuFilter'),
-    ),
-  ),
   PopupModel<SkipType>(
     title: '番剧片头/片尾跳过类型',
     leading: const Icon(MdiIcons.debugStepOver),
