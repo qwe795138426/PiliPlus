@@ -5,6 +5,8 @@ sealed class DataSource {
   final String videoSource;
   final String? audioSource;
 
+  bool get hasSeparateAudio => audioSource?.isNotEmpty == true;
+
   DataSource({
     required this.videoSource,
     required this.audioSource,

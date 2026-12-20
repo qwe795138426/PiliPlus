@@ -1,5 +1,6 @@
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/constants.dart';
+import 'package:PiliPlus/common/motion.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/animated_height.dart';
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
@@ -105,7 +106,7 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
         () {
           final videoDetail = introController.videoDetail.value;
           final isLoading = videoDetail.bvid == null;
-          return SliverToBoxAdapter(
+          final intro = SliverToBoxAdapter(
             child: GestureDetector(
               onTap: () {
                 if (isLoading) return;
@@ -145,7 +146,12 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
                     Obx(
                       () => AnimatedHeightWidgetExt(
                         expand: introController.expand.value,
-                        duration: const Duration(milliseconds: 300),
+                        curve: AppMotion.settle,
+                        duration: AppMotion.duration(context, AppMotion.reveal),
+                        reverseDuration: AppMotion.duration(
+                          context,
+                          AppMotion.feedback,
+                        ),
                         child: TranslucentColumn(
                           mainAxisSize: .min,
                           crossAxisAlignment: .start,
@@ -208,6 +214,7 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
               ),
             ),
           );
+          return SliverLoadReveal(loading: isLoading, sliver: intro);
         },
       ),
     );

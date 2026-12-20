@@ -71,7 +71,7 @@ class AudioController extends GetxController
 
   final audioItem = Rxn<DetailItem>();
 
-  bool _hasInit = false;
+  late final Future<void> _playerReady = _initPlayer();
   @override
   Player? player;
   late int cacheAudioQa;
@@ -189,6 +189,7 @@ class AudioController extends GetxController
       );
     }
     ConnectivityUtils.isWiFi.then((isWiFi) {
+      if (isClosed) return;
       cacheAudioQa = isWiFi ? Pref.defaultAudioQa : Pref.defaultAudioQaCellular;
       if (!hasAudioUrl) {
         _queryPlayUrl();
@@ -305,6 +306,9 @@ class AudioController extends GetxController
 
   @pragma('vm:notify-debugger-on-exception')
   void _querySponsorBlock() {
+    _mediaGeneration++;
+    _skipReady = false;
+    resetBlock();
     if (isUgc && enableSponsorBlock) {
       try {
         final bvid = IdUtils.av2bv(oid.toInt());
@@ -316,11 +320,13 @@ class AudioController extends GetxController
 
   Future<bool> _queryPlayUrl() async {
     _querySponsorBlock();
+    final generation = _mediaGeneration;
     final res = await AudioGrpc.audioPlayUrl(
       itemType: itemType,
       oid: oid,
       subId: subId,
     );
+    if (isClosed || generation != _mediaGeneration) return false;
     if (res case Success(:final response)) {
       _onPlay(response);
       return true;
@@ -374,8 +380,9 @@ class AudioController extends GetxController
     String? referer,
     http_model.Volume? volume,
   }) async {
-    await _initPlayerIfNeeded();
-    if (player == null) return;
+    final generation = _mediaGeneration;
+    await _playerReady;
+    if (isClosed || generation != _mediaGeneration || player == null) return;
     player!.setMediaHeader(
       userAgent: ua,
       // mpv cannot clear referer option
@@ -385,6 +392,9 @@ class AudioController extends GetxController
       Media(url, start: _start, extras: audioFilterExtras(volume)),
       play: false,
     );
+    if (isClosed || generation != _mediaGeneration) return;
+    _skipReady = true;
+    initSkip();
     await onPlay();
     _start = null;
   }
@@ -401,9 +411,7 @@ class AudioController extends GetxController
     );
   }
 
-  Future<void> _initPlayerIfNeeded() async {
-    if (_hasInit) return;
-    _hasInit = true;
+  Future<void> _initPlayer() async {
     assert(player == null, _subscriptions = null);
     player = await Player.create(
       configuration: PlayerConfiguration(
@@ -423,6 +431,7 @@ class AudioController extends GetxController
       player,
       PlatformUtils.isDesktop ? desktopVolume.value : Pref.playerVolume / 100,
     );
+    if (isClosed || player == null) return;
     final stream = player!.stream;
     _subscriptions = [
       stream.position.listen((position) {
@@ -811,6 +820,13 @@ class AudioController extends GetxController
       _queryPlayList(isInit: true);
     }
   }
+
+  int _mediaGeneration = 0;
+  bool _skipReady = false;
+  @override
+  bool get ownsSkipSource => !isClosed && _skipReady;
+  @override
+  int? get skipCid => subId.firstOrNull?.toInt();
 
   @override
   BlockConfigMixin get blockConfig => this;

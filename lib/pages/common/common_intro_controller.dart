@@ -1,4 +1,4 @@
-import 'dart:async' show FutureOr, Timer;
+import 'dart:async' show FutureOr;
 
 import 'package:PiliPlus/http/fav.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -10,6 +10,7 @@ import 'package:PiliPlus/models_new/video/video_detail/data.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/stat_detail.dart';
 import 'package:PiliPlus/models_new/video/video_tag/data.dart';
+import 'package:PiliPlus/pages/common/online_count_poller.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/triple_mixin.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -40,9 +41,11 @@ abstract class CommonIntroController extends GetxController
 
   bool isProcessing = false;
   Future<void> handleAction(FutureOr Function() action) async {
-    if (!isProcessing) {
-      isProcessing = true;
+    if (isProcessing) return;
+    isProcessing = true;
+    try {
       await action();
+    } finally {
       isProcessing = false;
     }
   }
@@ -71,7 +74,18 @@ abstract class CommonIntroController extends GetxController
   // 同时观看
   final bool isShowOnlineTotal = Pref.enableOnlineTotal;
   late final RxString total = '1'.obs;
-  Timer? timer;
+  late final _online = OnlineCountPoller(
+    current: () => (aid: aid, bvid: bvid, cid: cid.value),
+    fetch: (video) async {
+      final result = await VideoHttp.onlineTotal(
+        aid: video.aid,
+        bvid: video.bvid,
+        cid: video.cid,
+      );
+      return result is Success<String> ? result.response : null;
+    },
+    publish: (value) => total.value = value,
+  );
 
   @override
   void onInit() {
@@ -87,32 +101,15 @@ abstract class CommonIntroController extends GetxController
   }
 
   void startTimer() {
-    if (isShowOnlineTotal) {
-      queryOnlineTotal();
-      timer ??= Timer.periodic(const Duration(seconds: 10), (Timer timer) {
-        queryOnlineTotal();
-      });
-    }
+    if (isShowOnlineTotal && !isClosed) _online.start();
   }
 
   void cancelTimer() {
-    timer?.cancel();
-    timer = null;
+    if (isShowOnlineTotal) _online.stop();
   }
 
-  // 查看同时在看人数
-  Future<void> queryOnlineTotal() async {
-    if (!isShowOnlineTotal) {
-      return;
-    }
-    final result = await VideoHttp.onlineTotal(
-      aid: aid,
-      bvid: bvid,
-      cid: cid.value,
-    );
-    if (result case Success(:final response)) {
-      total.value = response;
-    }
+  void queryOnlineTotal() {
+    if (isShowOnlineTotal && !isClosed) _online.refresh();
   }
 
   @override

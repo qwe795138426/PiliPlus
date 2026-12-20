@@ -33,9 +33,10 @@ import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/action_item.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/menu_row.dart';
 import 'package:PiliPlus/pages/video/widgets/header_mixin.dart';
+import 'package:PiliPlus/pages/video/widgets/player_info.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
-import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
+import 'package:PiliPlus/plugin/pl_player/widgets/player_status_strip.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart'
     show shutdownTimerService, ShutdownPanel;
 import 'package:PiliPlus/utils/accounts.dart';
@@ -95,17 +96,16 @@ mixin TimeBatteryMixin<T extends StatefulWidget> on State<T> {
   }
 
   void startClock() {
-    if (!_showCurrTime) return;
-    if (_clock == null) {
-      now.value = _format.format(DateTime.now());
-      _clock ??= Timer.periodic(const Duration(seconds: 1), (Timer t) {
-        if (!mounted) {
-          stopClock();
-          return;
-        }
-        now.value = _format.format(DateTime.now());
-      });
-    }
+    if (!_showCurrTime || _clock != null || !mounted) return;
+    final time = DateTime.now();
+    now.value = _format.format(time);
+    final remaining = Duration(
+      milliseconds: 60000 - time.second * 1000 - time.millisecond,
+    );
+    _clock = Timer(remaining, () {
+      _clock = null;
+      startClock();
+    });
   }
 
   void stopClock() {
@@ -138,38 +138,15 @@ mixin TimeBatteryMixin<T extends StatefulWidget> on State<T> {
   }
 
   List<Widget>? get timeBatteryWidgets {
-    if (_showCurrTime) {
-      return [
-        if (_showBatteryLevel) ...[
-          Obx(
-            () {
-              final batteryLevel = _batteryLevel.value;
-              if (batteryLevel == null) {
-                return const SizedBox.shrink();
-              }
-              return Text(
-                '$batteryLevel%',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                ),
-              );
-            },
-          ),
-          const SizedBox(width: 10),
-        ],
-        Obx(
-          () => Text(
-            now.value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 13,
-            ),
-          ),
+    if (!_showCurrTime) return null;
+    return [
+      Obx(
+        () => PlayerStatusStrip(
+          time: now.value,
+          battery: _showBatteryLevel ? _batteryLevel.value : null,
         ),
-      ];
-    }
-    return null;
+      ),
+    ];
   }
 }
 
@@ -500,7 +477,15 @@ class HeaderControlState extends State<HeaderControl>
                         onTap: () => showPlayerVolumeDialog(
                           context,
                           () => (context as Element).markNeedsBuild(),
-                          onChanged: player.setVolume,
+                          onChanged: (value) {
+                            if (player ==
+                                plPlayerController.videoPlayerController) {
+                              plPlayerController.setVolumeCapped(
+                                player,
+                                value / 100,
+                              );
+                            }
+                          },
                         ),
                       ),
                     ),
@@ -565,11 +550,8 @@ class HeaderControlState extends State<HeaderControl>
                           selectStatus: plPlayerController.flipY.value,
                         ),
                       ),
-                      if ((isFileSource &&
-                              !(plPlayerController.dataSource as FileSource)
-                                  .isMp4) ||
-                          (!isFileSource &&
-                              videoDetailCtr.audioUrl?.isNotEmpty == true))
+                      if (plPlayerController.videoPlayerController != null &&
+                          plPlayerController.dataSource.hasSeparateAudio)
                         Obx(
                           () {
                             final onlyPlayAudio =
@@ -577,13 +559,25 @@ class HeaderControlState extends State<HeaderControl>
                             return ActionRowLineItem(
                               iconData: Icons.headphones,
                               onTap: () {
+                                final player =
+                                    plPlayerController.videoPlayerController;
+                                if (player == null ||
+                                    plPlayerController.onlyPlayAudio.value !=
+                                        onlyPlayAudio ||
+                                    plPlayerController.processing ||
+                                    !plPlayerController
+                                        .dataSource
+                                        .hasSeparateAudio) {
+                                  return;
+                                }
                                 plPlayerController.onlyPlayAudio.value =
                                     !onlyPlayAudio;
-                                final player =
-                                    plPlayerController.videoPlayerController!;
                                 if (onlyPlayAudio &&
                                     player.state.tracks.video.length <= 2) {
-                                  videoDetailCtr.playerInit();
+                                  videoDetailCtr.playerInit(
+                                    autoplay: plPlayerController.wantsPlay,
+                                    resumeAt: player.state.position,
+                                  );
                                 } else {
                                   player.setProperty(
                                     'file-local-options/vid',
@@ -773,114 +767,7 @@ class HeaderControlState extends State<HeaderControl>
   static void showPlayerInfo(
     BuildContext context, {
     required NativePlayer player,
-  }) {
-    String readProperty(String name) {
-      final value = player.getProperty(name);
-      return value.isEmpty ? '—' : value;
-    }
-
-    final hwdec = readProperty('hwdec-current');
-    final diagnostics = [
-      ('实际解码', hwdec == 'no' ? '软件解码 (no)' : hwdec),
-      ('视频输出', readProperty('current-vo')),
-      ('解码器丢帧', readProperty('decoder-frame-drop-count')),
-      ('视频输出丢帧', readProperty('frame-drop-count')),
-    ];
-    final volume = player.getProperty('volume');
-    showDialog(
-      context: context,
-      builder: (context) {
-        final state = player.state;
-        final colorScheme = ColorScheme.of(context);
-        return AlertDialog(
-          title: const Text('播放信息'),
-          contentPadding: const EdgeInsets.only(top: 16),
-          content: Material(
-            type: MaterialType.transparency,
-            child: ListTileTheme(
-              contentPadding: const .symmetric(horizontal: 24),
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    for (final (label, value) in diagnostics)
-                      ListTile(
-                        dense: true,
-                        title: Text(label),
-                        subtitle: Text(value),
-                        onTap: () => Utils.copyText('$label\n$value'),
-                      ),
-                    ListTile(
-                      dense: true,
-                      title: const Text("Resolution"),
-                      subtitle: Text('${state.width}x${state.height}'),
-                      onTap: () => Utils.copyText(
-                        'Resolution\n${state.width}x${state.height}',
-                      ),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text("VideoParams"),
-                      subtitle: Text(state.videoParams.toString()),
-                      onTap: () =>
-                          Utils.copyText('VideoParams\n${state.videoParams}'),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text("AudioParams"),
-                      subtitle: Text(state.audioParams.toString()),
-                      onTap: () =>
-                          Utils.copyText('AudioParams\n${state.audioParams}'),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text("Media"),
-                      subtitle: Text(state.playlist.toString()),
-                      onTap: () => Utils.copyText('Media\n${state.playlist}'),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text("AudioTrack"),
-                      subtitle: Text(state.track.audio.toString()),
-                      onTap: () =>
-                          Utils.copyText('AudioTrack\n${state.track.audio}'),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text("VideoTrack"),
-                      subtitle: Text(state.track.video.toString()),
-                      onTap: () =>
-                          Utils.copyText('VideoTrack\n${state.track.video}'),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text("rate"),
-                      subtitle: Text(state.rate.toString()),
-                      onTap: () => Utils.copyText('rate\n${state.rate}'),
-                    ),
-                    ListTile(
-                      dense: true,
-                      title: const Text("Volume"),
-                      subtitle: Text(volume),
-                      onTap: () => Utils.copyText('Volume\n$volume'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: Get.back,
-              child: Text(
-                '确定',
-                style: TextStyle(color: colorScheme.outline),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
+  }) => showPlayerInfoDialog(context, info: PlayerInfo.fromNative(player));
 
   /// 选择画质
   void showSetVideoQa() {

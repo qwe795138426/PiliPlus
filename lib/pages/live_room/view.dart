@@ -162,9 +162,11 @@ class _LiveRoomPageState extends State<LiveRoomPage>
       liveController.isLoaded.refresh();
     }
     plPlayerController.danmakuController = liveController.danmakuController;
+    final sameRoom = PlPlayerController.playOwner == _playOwner;
     _setPlayCallBack();
     liveController.startService(startDM: false);
-    if (plPlayerController.playerStatus.isPlaying &&
+    if (sameRoom &&
+        plPlayerController.playerStatus.isPlaying &&
         plPlayerController.cid == null) {
       liveController
         ..danmakuController?.resume()
@@ -176,9 +178,13 @@ class _LiveRoomPageState extends State<LiveRoomPage>
           ..danmakuController?.resume()
           ..startLiveMsgStream();
       }
-      await liveController.playerInit(autoplay: shouldPlay);
+      if (liveController.videoUrl == null) {
+        await liveController.queryLiveUrl();
+      } else {
+        await liveController.playerInit(autoplay: shouldPlay);
+      }
     }
-    if (!mounted) return;
+    if (!mounted || PlPlayerController.playOwner != _playOwner) return;
     plPlayerController.addStatusLister(playerListener);
   }
 
@@ -212,7 +218,9 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     if (Platform.isAndroid && !plPlayerController.setSystemBrightness) {
       ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
     }
-    PlPlayerController.setPlayCallBack(null);
+    if (PlPlayerController.playOwner == _playOwner) {
+      PlPlayerController.setPlayCallBack(null);
+    }
     plPlayerController
       ..removeStatusLister(playerListener)
       ..dispose();
@@ -227,18 +235,20 @@ class _LiveRoomPageState extends State<LiveRoomPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (plPlayerController.visible = state == .resumed) {
-      if (!plPlayerController.showDanmaku) {
-        liveController
-          ..refreshMsgIfNeeded()
-          ..startService(startDM: false);
-        plPlayerController.showDanmaku = true;
-      }
-    } else if (state == .paused) {
-      liveController.stopService(stopDM: false);
+    if (PlPlayerController.playOwner != _playOwner) return;
+    if (state == .paused || state == .detached) {
+      liveController.stopService();
       plPlayerController
+        ..visible = false
         ..showDanmaku = false
         ..danmakuController?.clear();
+    } else if (state == .resumed) {
+      plPlayerController.visible = true;
+      if (!plPlayerController.showDanmaku) {
+        plPlayerController.showDanmaku = true;
+        liveController.refreshMsgIfNeeded();
+        if (plPlayerController.wantsPlay) liveController.startService();
+      }
     }
   }
 
@@ -419,7 +429,11 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     }
     return popScope(
       canPop: !isFullScreen && !plPlayerController.isDesktopPip,
-      onPopInvokedWithResult: plPlayerController.onPopInvokedWithResult,
+      onPopInvokedWithResult: (didPop, result) {
+        if (PlPlayerController.playOwner == _playOwner) {
+          plPlayerController.onPopInvokedWithResult(didPop, result);
+        }
+      },
       child: player,
     );
   }
@@ -1142,21 +1156,24 @@ class _LiveDanmakuState extends State<LiveDanmaku> {
   @override
   Widget build(BuildContext context) {
     final option = DanmakuOptions.get(notFullscreen: widget.notFullscreen);
-    return Obx(
-      () => AnimatedOpacity(
-        opacity: plPlayerController.enableShowLiveDanmaku.value
-            ? plPlayerController.danmakuOpacity.value
-            : 0,
-        duration: const Duration(milliseconds: 100),
-        child: DanmakuScreen<DanmakuExtra>(
-          createdController: (e) {
-            widget.liveRoomController.danmakuController =
-                plPlayerController.danmakuController = e;
-          },
-          option: option,
-          size: widget.size,
-        ),
-      ),
+    final screen = DanmakuScreen<DanmakuExtra>(
+      createdController: (e) {
+        widget.liveRoomController.danmakuController =
+            plPlayerController.danmakuController = e;
+      },
+      option: option,
+      size: widget.size,
     );
+    return Obx(() {
+      final visible = plPlayerController.shouldRenderDanmaku(
+        enabled: plPlayerController.enableShowLiveDanmaku.value,
+        pip: widget.isPipMode,
+      );
+      return AnimatedOpacity(
+        opacity: visible ? plPlayerController.danmakuOpacity.value : 0,
+        duration: const Duration(milliseconds: 100),
+        child: TickerMode(enabled: visible, child: screen),
+      );
+    });
   }
 }

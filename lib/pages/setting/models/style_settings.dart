@@ -431,7 +431,7 @@ List<SettingsModel> get styleSettings => [
   if (Platform.isAndroid)
     NormalModel(
       onTap: (context, setState) => Get.toNamed('/displayModeSetting'),
-      title: '屏幕帧率',
+      title: '屏幕刷新率',
       leading: const Icon(Icons.autofps_select_outlined),
     ),
 ];

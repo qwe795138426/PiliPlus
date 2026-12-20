@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/motion.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
@@ -42,7 +43,7 @@ class VideoCardH extends StatelessWidget {
       child: Stack(
         clipBehavior: .none,
         children: [
-          InkWell(
+          CardInkWell(
             onLongPress: onLongPress,
             onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
             onTap: onTap ?? () => pushVideoH(videoItem),
@@ -68,6 +69,7 @@ class VideoCardH extends StatelessWidget {
                           children: [
                             NetworkImgLayer(
                               src: videoItem.cover,
+                              videoCover: true,
                               width: maxWidth,
                               height: maxHeight,
                             ),
@@ -159,7 +161,7 @@ class VideoCardH extends StatelessWidget {
                           style: TextStyle(
                             fontSize: theme.textTheme.bodyMedium!.fontSize,
                             height: 1.42,
-                            letterSpacing: 0.3,
+                            fontWeight: FontWeight.w500,
                             color: e.isEm
                                 ? theme.colorScheme.primary
                                 : theme.colorScheme.onSurface,
@@ -178,7 +180,7 @@ class VideoCardH extends StatelessWidget {
                 style: TextStyle(
                   fontSize: theme.textTheme.bodyMedium!.fontSize,
                   height: 1.42,
-                  letterSpacing: 0.3,
+                  fontWeight: FontWeight.w500,
                 ),
                 maxLines: 2,
                 overflow: .ellipsis,

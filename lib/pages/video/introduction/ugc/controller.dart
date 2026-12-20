@@ -513,6 +513,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
     BaseEpisodeItem episode, {
     bool isStein = false,
   }) async {
+    final current = videoDetailCtr.beginEpisodeChange();
     try {
       final String bvid = episode.bvid ?? this.bvid;
       final int aid = episode.aid ?? IdUtils.bv2av(bvid);
@@ -525,7 +526,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
           dimension = res.dimension;
         }
       }
-      if (cid == null) {
+      if (cid == null || !current()) {
         return false;
       }
 
@@ -581,10 +582,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
         // 重新请求评论
         if (videoDetailCtr.showReply) {
           try {
-            final replyCtr = Get.find<VideoReplyController>(tag: heroTag);
-            if (replyCtr.loadingState.value is! Loading) {
-              replyCtr.onReload();
-            }
+            Get.find<VideoReplyController>(tag: heroTag).onSubjectChanged();
           } catch (_) {}
         }
 

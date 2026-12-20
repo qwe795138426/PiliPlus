@@ -7,6 +7,7 @@ mixin _LiveDMStreamMixin
         _LiveSCMixin,
         _LiveDMMixin,
         _LiveBlockMixin {
+  final _messageSession = LiveMessageSession();
   LiveMessageStream? _msgStream;
   LiveMessageStream? get msgStream => _msgStream;
 
@@ -27,27 +28,34 @@ mixin _LiveDMStreamMixin
     return const SizedBox.shrink();
   });
 
-  void startLiveMsgStream() {
+  Future<void> startLiveMsgStream() async {
+    if (!_ownsPlayer || !plPlayerController.showDanmaku) return;
+    final room = roomId;
+    final owns = _messageSession.start(room);
+    if (owns == null) return;
+    bool current() => _ownsPlayer && owns() && roomId == room;
     if (messages.isEmpty) {
-      prefetchDM();
-      if (showSuperChat) getSuperChatMsg();
+      prefetchDM(current);
+      if (showSuperChat) getSuperChatMsg(current);
     }
-    if (_msgStream != null) {
-      return;
-    }
-    if (dmInfo != null) {
-      initDm(dmInfo!);
-      return;
-    }
-    LiveHttp.liveRoomGetDanmakuToken(roomId: roomId).then((res) {
-      if (res case Success(:final response)) {
-        initDm(dmInfo = response);
+    try {
+      var info = dmInfo;
+      if (info == null) {
+        final res = await LiveHttp.liveRoomGetDanmakuToken(roomId: room);
+        if (!current()) return;
+        info = res.dataOrNull;
       }
-    });
+      if (info == null || info.hostList.isEmpty) return;
+      dmInfo = info;
+      _initDm(info, current);
+    } catch (error) {
+      if (kDebugMode && current()) debugPrint('Live message token: $error');
+    } finally {
+      if (owns() && _msgStream == null) _messageSession.stop();
+    }
   }
 
-  Future<void> initDm(LiveDmInfoData info) async {
-    if (info.hostList.isEmpty) return;
+  void _initDm(LiveDmInfoData info, bool Function() current) {
     _msgStream =
         LiveMessageStream(
             streamToken: info.token,
@@ -57,15 +65,21 @@ mixin _LiveDMStreamMixin
                 .map((host) => 'wss://${host.host}:${host.wssPort}/sub')
                 .toList(),
           )
-          ..addEventListener(_danmakuListener)
+          ..addEventListener((event) {
+            if (current()) _danmakuListener(event);
+          })
           ..init();
   }
+
+  bool get _drawDanmaku => plPlayerController.shouldRenderDanmaku(
+    enabled: plPlayerController.enableShowLiveDanmaku.value,
+  );
 
   void addDm(dynamic msg, [DanmakuContentItem<DanmakuExtra>? item]) {
     _trimDm();
 
     if (plPlayerController.showDanmaku) {
-      if (item != null && plPlayerController.enableShowLiveDanmaku.value) {
+      if (item != null && _drawDanmaku) {
         danmakuController?.addDanmaku(item);
       }
       if (autoScroll && !disableAutoScroll.value) {
@@ -130,16 +144,18 @@ mixin _LiveDMStreamMixin
                   ? UinfoMedal.lightMedal(user['medal'])
                   : null,
             ),
-            DanmakuContentItem(
-              msg,
-              color: DanmakuOptions.blockColorful
-                  ? Colors.white
-                  : DmUtils.decimalToColor(extra['color']),
-              type: DmUtils.getPosition(extra['mode']),
-              // extra['send_from_me'] is invalid
-              selfSend: isMainLogin && uid == mid,
-              extra: liveExtra,
-            ),
+            !_drawDanmaku
+                ? null
+                : DanmakuContentItem(
+                    msg,
+                    color: DanmakuOptions.blockColorful
+                        ? Colors.white
+                        : DmUtils.decimalToColor(extra['color']),
+                    type: DmUtils.getPosition(extra['mode']),
+                    // extra['send_from_me'] is invalid
+                    selfSend: isMainLogin && uid == mid,
+                    extra: liveExtra,
+                  ),
           );
           break;
         case 'SUPER_CHAT_MESSAGE' when showSuperChat:
@@ -211,6 +227,7 @@ mixin _LiveDMStreamMixin
   }
 
   void stopLiveMsgStream() {
+    _messageSession.stop();
     _msgStream?.close();
     _msgStream = null;
   }

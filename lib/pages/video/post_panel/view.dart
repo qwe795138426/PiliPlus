@@ -355,13 +355,20 @@ class _PostPanelState extends State<PostPanel>
 
   Future<void> _onPost() async {
     Get.back();
+    final cid = videoDetailController.cid.value;
+    final source = videoDetailController.plPlayerController.playbackSource;
     final res = await SponsorBlock.postSkipSegments(
       bvid: videoDetailController.bvid,
-      cid: videoDetailController.cid.value,
+      cid: cid,
       videoDuration: videoDuration,
       segments: list,
     );
-
+    if (!mounted ||
+        !videoDetailController.ownsSkipSource ||
+        source != videoDetailController.plPlayerController.playbackSource ||
+        cid != videoDetailController.cid.value) {
+      return;
+    }
     if (res case Success(:final response)) {
       Get.back();
       SmartDialog.showToast('提交成功');

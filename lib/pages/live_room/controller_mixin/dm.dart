@@ -19,8 +19,9 @@ mixin _LiveDMMixin
     super.onInit();
   }
 
-  Future<void> prefetchDM() async {
+  Future<void> prefetchDM(bool Function() current) async {
     final res = await LiveHttp.liveRoomDmPrefetch(roomId: roomId);
+    if (!current()) return;
     if (res case Success(:final response)) {
       if (response != null && response.isNotEmpty) {
         messages.addAll(
@@ -50,7 +51,9 @@ mixin _LiveDMMixin
   }
 
   void _scrollToBottom([_]) {
-    if (scrollController.hasClients) {
+    if (!isClosed &&
+        plPlayerController.showDanmaku &&
+        scrollController.hasClients) {
       scrollController.animateTo(
         scrollController.position.maxScrollExtent,
         duration: const Duration(milliseconds: 500),

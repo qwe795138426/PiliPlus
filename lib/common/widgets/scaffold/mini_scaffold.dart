@@ -1,5 +1,6 @@
 import 'dart:async' show Completer;
 
+import 'package:PiliPlus/common/motion.dart';
 import 'package:PiliPlus/common/widgets/scaffold/bottom_sheet.dart';
 import 'package:PiliPlus/common/widgets/scaffold/bottom_sheet_layout.dart';
 import 'package:get/get_core/src/get_main.dart';
@@ -147,7 +148,8 @@ class MiniScaffoldState extends State<MiniScaffold>
         (transitionAnimationController ??
               BottomSheet.createAnimationController(
                 this,
-                sheetAnimationStyle: sheetAnimationStyle,
+                sheetAnimationStyle:
+                    sheetAnimationStyle ?? AppMotion.sheet(context),
               ))
           ..forward();
     setState(() {

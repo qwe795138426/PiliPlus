@@ -2,6 +2,7 @@ part of 'package:PiliPlus/pages/live_room/controller.dart';
 
 mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
   Timer? _liveTraceTimer;
+  int _traceGeneration = 0;
   LiveTraceReq? _liveTraceReq;
   LiveTraceResp? _liveTraceResp;
   int get _liveTraceInterval =>
@@ -40,7 +41,11 @@ mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
         liveBuvid: liveBuvid,
         ruid: ruid,
       );
-      _startLiveTraceTimer();
+      if (_ownsPlayer &&
+          plPlayerController.showDanmaku &&
+          plPlayerController.wantsPlay) {
+        _startLiveTraceTimer();
+      }
     } catch (_) {
       if (kDebugMode) rethrow;
     }
@@ -59,11 +64,13 @@ mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
   }
 
   void _stopLiveTraceTimer() {
+    _traceGeneration++;
     _liveTraceTimer?.cancel();
     _liveTraceTimer = null;
   }
 
   Future<void> _onLiveTrace([_]) async {
+    final generation = _traceGeneration;
     if (kDebugMode) logger.i('liveTraceReq: $_liveTraceReq');
     final res = _liveTraceReq!.seqId == 0
         ? await LiveHttp.liveTraceE(
@@ -75,7 +82,7 @@ mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
             traceResp: _liveTraceResp!,
             heartbeat: heartbeat,
           );
-    if (isClosed) return;
+    if (!_ownsPlayer || generation != _traceGeneration) return;
     if (res case Success(:final response)) {
       if (kDebugMode) logger.i('liveTraceResp: $response');
       // update interval

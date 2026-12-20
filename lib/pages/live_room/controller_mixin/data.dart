@@ -5,6 +5,7 @@ mixin _LiveDataMixin on GetxController {
 
   int? ruid;
   int get roomId;
+  bool get _ownsPlayer;
   late final int mid;
   late final bool isMainLogin;
   late final Account heartbeat;

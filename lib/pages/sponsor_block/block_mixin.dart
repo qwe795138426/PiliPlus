@@ -40,7 +40,9 @@ mixin BlockConfigMixin {
 mixin BlockMixin on GetxController {
   int? _lastBlockPos;
   int _blockGeneration = 0;
-  Object? _pendingBlockInit;
+  int _queryId = 0;
+  int _listenerId = 0;
+  final _seeking = <SegmentModel>{};
   BlockConfigMixin get blockConfig;
   StreamSubscription<Duration>? _blockListener;
   StreamSubscription<Duration>? get blockListener => _blockListener;
@@ -82,16 +84,29 @@ mixin BlockMixin on GetxController {
   bool get isFileSource => false;
   late final isBlock = isUgc || !blockConfig.enablePgcSkip;
 
+  bool get ownsSkipSource => !isClosed;
+  int? get skipCid => null;
+  Stream<Duration>? get skipPositions => player?.stream.position;
+
+  Future<LoadingState<List<SegmentItemModel>>> loadSkipSegments(
+    String bvid,
+    int cid,
+  ) => SponsorBlock.getSkipSegments(bvid: bvid, cid: cid);
+
   Future<void> querySponsorBlock({
     required String bvid,
     required int cid,
   }) async {
-    final generation = _blockGeneration;
-    final result = await SponsorBlock.getSkipSegments(bvid: bvid, cid: cid);
-    if (isClosed || generation != _blockGeneration) return;
+    final query = ++_queryId;
+    final result = await loadSkipSegments(bvid, cid);
+    if (isClosed || query != _queryId || !Pref.enableSponsorBlock) return;
     switch (result) {
       case Success<List<SegmentItemModel>>(:final response):
-        handleSBData(response);
+        handleSBData(
+          response
+              .where((item) => item.cid == null || item.cid == '$cid')
+              .toList(),
+        );
       case Error(:final code) when code != 404:
         if (kDebugMode) {
           result.toast();
@@ -100,27 +115,22 @@ mixin BlockMixin on GetxController {
     }
   }
 
-  Future<void> initSkip() async {
-    final currentPlayer = player;
-    if (isClosed ||
-        currentPlayer == null ||
-        _segmentList.isEmpty ||
-        _blockListener != null ||
-        _pendingBlockInit != null) {
+  void initSkip() {
+    if (!ownsSkipSource || _segmentList.isEmpty || _blockListener != null) {
       return;
     }
-    final pending = _pendingBlockInit = Object();
-    try {
-      await currentPlayer.stream.buffer.first;
-      if (isClosed || _pendingBlockInit != pending || player != currentPlayer) {
-        return;
-      }
-      _blockListener = currentPlayer.stream.position.listen(_onPosChanged);
-    } on StateError {
-      // 播放器销毁时，buffer 流可能在发出下一事件前关闭。
-    } finally {
-      if (_pendingBlockInit == pending) _pendingBlockInit = null;
-    }
+    final positions = skipPositions;
+    if (positions == null) return;
+    final listener = ++_listenerId;
+    _blockListener = positions.listen((position) {
+      if (listener == _listenerId && ownsSkipSource) _onPosChanged(position);
+    });
+  }
+
+  SkipType _effectiveType(SegmentModel item) {
+    if (item.isDanmaku) return danmakuSkipType;
+    if (!isBlock) return Pref.pgcSkipType;
+    return Pref.enableSponsorBlock ? item.skipType : SkipType.disable;
   }
 
   void _onPosChanged(Duration position) {
@@ -134,8 +144,9 @@ mixin BlockMixin on GetxController {
         //       '${position.inSeconds},,${item.segment.first},,${item.segment.second},,${item.skipType.name},,${item.hasSkipped}');
         // }
         if (msPos >= item.segment.$1 && msPos < item.segment.$2) {
-          if (item.isDanmaku && danmakuSkipType == SkipType.disable) continue;
-          switch (item.isDanmaku ? danmakuSkipType : item.skipType) {
+          final type = _effectiveType(item);
+          if (type == SkipType.disable || type == SkipType.showOnly) continue;
+          switch (type) {
             case SkipType.alwaysSkip:
               onSkip(item);
               break;
@@ -156,7 +167,7 @@ mixin BlockMixin on GetxController {
           }
           break;
         } else {
-          switch (item.skipType) {
+          switch (item.isDanmaku ? danmakuSkipType : item.skipType) {
             case .skipManually:
               item.hasSkipped = false;
             default:
@@ -171,12 +182,21 @@ mixin BlockMixin on GetxController {
 
     if (list.isNotEmpty) {
       try {
-        final duration = list.first.videoDuration ?? timeLength!;
-        final added = list
+        final valid = list.where(
+          (item) =>
+              (item.cid == null || skipCid == null || item.cid == '$skipCid') &&
+              item.segment.length == 2 &&
+              item.segment.first >= 0 &&
+              item.segment.last >= item.segment.first &&
+              blockConfig.enableList.contains(item.category),
+        );
+        if (valid.isEmpty) return;
+        final duration = valid.first.videoDuration ?? timeLength;
+        if (duration == null || duration <= 0 || !duration.isFinite) return;
+        final seen = _segmentList.map((e) => e.uuid).toSet();
+        final added = valid
             .where(
-              (item) =>
-                  blockConfig.enableList.contains(item.category) &&
-                  item.segment[1] >= item.segment[0],
+              (item) => item.uuid.isEmpty || seen.add(item.uuid),
             )
             .map(
               (item) {
@@ -271,8 +291,22 @@ mixin BlockMixin on GetxController {
   }
 
   Future<void> onSkip(SegmentModel item, {bool isSkip = true}) async {
+    if (!ownsSkipSource ||
+        !_segmentList.contains(item) ||
+        _effectiveType(item) == SkipType.disable ||
+        !_seeking.add(item)) {
+      return;
+    }
+    final generation = _blockGeneration;
+    final listener = _listenerId;
+    bool current() =>
+        ownsSkipSource &&
+        generation == _blockGeneration &&
+        listener == _listenerId &&
+        _effectiveType(item) != SkipType.disable;
     try {
       await seekTo(Duration(milliseconds: item.segment.$2));
+      if (!current()) return;
       if (isSkip) {
         _skipToast(item);
       } else {
@@ -281,12 +315,15 @@ mixin BlockMixin on GetxController {
         );
       }
     } catch (e) {
+      if (!current()) return;
       if (kDebugMode) debugPrint('failed to skip: $e');
       if (isSkip) {
         _showBlockToast('${item.segmentType.shortTitle}片段跳过失败');
       } else {
         _showBlockToast('跳转失败');
       }
+    } finally {
+      if (listener == _listenerId) _seeking.remove(item);
     }
   }
 
@@ -484,7 +521,9 @@ mixin BlockMixin on GetxController {
   }
 
   void cancelBlockListener() {
-    _pendingBlockInit = null;
+    _listenerId++;
+    _seeking.clear();
+    _lastBlockPos = null;
     if (_blockListener != null) {
       _blockListener!.cancel();
       _blockListener = null;
@@ -493,8 +532,8 @@ mixin BlockMixin on GetxController {
 
   void resetBlock() {
     _blockGeneration++;
+    _queryId++;
     cancelBlockListener();
-    _lastBlockPos = null;
     for (var i = listData.length - 1; i >= 0; i--) {
       final item = listData[i];
       if (item is! SegmentModel) continue;
@@ -552,7 +591,8 @@ mixin BlockMixin on GetxController {
       if (_segmentList.any(
         (item) =>
             item.segment.$1 <= startMs + 5000 &&
-            item.segment.$2 >= startMs - 5000,
+            item.segment.$2 >= startMs - 5000 &&
+            _effectiveType(item) != SkipType.disable,
       )) {
         continue;
       }
@@ -587,7 +627,7 @@ mixin BlockMixin on GetxController {
       if (start == end) {
         continue;
       } else if (start - pos < 100) {
-        if (switch (i.isDanmaku ? danmakuSkipType : i.skipType) {
+        if (switch (_effectiveType(i)) {
           .alwaysSkip => true,
           .skipOnce => !i.hasSkipped,
           _ => false,

@@ -24,6 +24,22 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
   final Map<int, List<SponsorRegexMatch>> dafeiyuPromo = {};
   int _analyseGeneration = 0;
 
+  void _clearVerdicts() {
+    _analyseGeneration++;
+    dafeiyuVerdicts.clear();
+    dafeiyuPromo.clear();
+  }
+
+  @override
+  Future<void> onReload() {
+    invalidateListRequest();
+    _clearVerdicts();
+    upMid = null;
+    hasUpTop = false;
+    savedReplies.clear();
+    return super.onReload();
+  }
+
   @override
   void handleListResponse(List<ReplyInfo> dataList) {
     super.handleListResponse(dataList);
@@ -32,11 +48,7 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
 
   void _dafeiyuAnalyse(List<ReplyInfo> list) {
     if (isClosed) return;
-    if (page == 1) {
-      _analyseGeneration++;
-      dafeiyuVerdicts.clear();
-      dafeiyuPromo.clear();
-    }
+    if (page == 1) _clearVerdicts();
     if (!Pref.dafeiyuEnabled) return;
     // 收集本页全部条目（含内联楼中楼）用于点名分析
     final all = <DafeiyuCommentItem>[];
@@ -131,9 +143,11 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
     String? oidKey,
   ) async {
     for (final input in inputs) {
-      final blue = await _fetchAvatarBlue(input.account.face!);
+      final blue = await fetchAvatarBlue(input.account.face!);
       if (isClosed ||
           generation != _analyseGeneration ||
+          (oidKey != null && oidKey != oid.toString()) ||
+          threshold != Pref.dafeiyuThreshold ||
           !Pref.dafeiyuEnabled ||
           !Pref.dafeiyuShowAvatar) {
         return;
@@ -196,7 +210,8 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
 
   bool dafeiyuHiddenByPromo(ReplyInfo item) => !_isFish(item.mid.toInt());
 
-  Future<double?> _fetchAvatarBlue(String faceUrl) async {
+  @protected
+  Future<double?> fetchAvatarBlue(String faceUrl) async {
     HttpClient? client;
     try {
       final src = faceUrl.split('@').first;

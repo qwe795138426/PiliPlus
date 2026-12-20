@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 import 'dart:math';
 
+import 'package:PiliPlus/common/motion.dart';
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
@@ -187,7 +188,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final isResume = state == .resumed;
-    final ctr = videoDetailController.plPlayerController..visible = isResume;
+    final ctr = videoDetailController.plPlayerController;
+    if (isResume || state == .paused || state == .detached) {
+      ctr.visible = isResume;
+    }
     if (isResume) {
       if (!ctr.showDanmaku) {
         introController.startTimer();
@@ -1210,8 +1214,14 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         !isFullScreen &&
         !videoDetailController.plPlayerController.isDesktopPip &&
         (videoDetailController.horizontalScreen || isPortrait),
-    onPopInvokedWithResult:
-        videoDetailController.plPlayerController.onPopInvokedWithResult,
+    onPopInvokedWithResult: (didPop, result) {
+      if (PlPlayerController.playOwner?.tag == heroTag) {
+        videoDetailController.plPlayerController.onPopInvokedWithResult(
+          didPop,
+          result,
+        );
+      }
+    },
     child: Obx(
       () =>
           !videoDetailController.videoState.value ||
@@ -1464,28 +1474,34 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         plPlayer(width: width, height: height),
 
         Obx(() {
-          if (!videoDetailController.autoPlay) {
-            return Positioned.fill(
-              child: GestureDetector(
-                onTap: handlePlay,
-                behavior: .opaque,
-                child: Obx(
-                  () => NetworkImgLayer(
-                    type: .emote,
-                    quality: 60,
-                    src: videoDetailController.cover.value,
-                    width: width,
-                    height: height,
-                    cacheWidth: true,
-                    getPlaceHolder: () => Center(
-                      child: Image.asset(Assets.loading),
-                    ),
-                  ),
-                ),
+          final playing = videoDetailController.autoPlay;
+          return Positioned.fill(
+            child: IgnorePointer(
+              ignoring: playing,
+              child: AnimatedSwitcher(
+                duration: AppMotion.duration(context, AppMotion.exit),
+                child: playing
+                    ? null
+                    : GestureDetector(
+                        onTap: handlePlay,
+                        behavior: .opaque,
+                        child: Obx(
+                          () => NetworkImgLayer(
+                            type: .emote,
+                            quality: 60,
+                            src: videoDetailController.cover.value,
+                            width: width,
+                            height: height,
+                            cacheWidth: true,
+                            getPlaceHolder: () => Center(
+                              child: Image.asset(Assets.loading),
+                            ),
+                          ),
+                        ),
+                      ),
               ),
-            );
-          }
-          return const SizedBox.shrink();
+            ),
+          );
         }),
         manualPlayerWidget(height),
 

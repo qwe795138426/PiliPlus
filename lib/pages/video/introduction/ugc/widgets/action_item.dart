@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/motion.dart';
 import 'package:PiliPlus/common/widgets/custom_arc.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -88,25 +89,14 @@ class ActionItem extends StatelessWidget {
   }
 
   Widget _buildText(ThemeData theme) {
-    final hasText = text != null;
-    final child = Text(
-      hasText ? text! : '-',
-      key: hasText ? ValueKey(text!) : null,
-      style: TextStyle(
-        color: selectStatus
-            ? theme.colorScheme.primary
-            : theme.colorScheme.outline,
-        fontSize: theme.textTheme.labelSmall!.fontSize,
-      ),
+    final style = TextStyle(
+      color: selectStatus
+          ? theme.colorScheme.primary
+          : theme.colorScheme.outline,
+      fontSize: theme.textTheme.labelSmall!.fontSize,
     );
-    if (hasText) {
-      return AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        transitionBuilder: (child, animation) =>
-            ScaleTransition(scale: animation, child: child),
-        child: child,
-      );
-    }
-    return child;
+    return text == null
+        ? Text('-', style: style)
+        : MotionCount(text!, style: style);
   }
 }

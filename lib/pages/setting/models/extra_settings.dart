@@ -279,6 +279,13 @@ List<SettingsModel> get extraSettings => [
   ),
 ];
 
+bool _canChangeDownloadPath() {
+  final service = Get.find<DownloadService>();
+  if (!service.isChangingDownloads) return true;
+  SmartDialog.showToast('请先暂停下载，再切换缓存路径');
+  return false;
+}
+
 void _showDownPathDialog(BuildContext context, VoidCallback setState) {
   showDialog(
     context: context,
@@ -304,7 +311,7 @@ void _showDownPathDialog(BuildContext context, VoidCallback setState) {
           onPressed: () {
             Get.back();
             final defPath = defDownloadPath;
-            if (downloadPath == defPath) return;
+            if (downloadPath == defPath || !_canChangeDownloadPath()) return;
             downloadPath = defPath;
             setState();
             Get.find<DownloadService>().initDownloadList();
@@ -320,7 +327,11 @@ void _showDownPathDialog(BuildContext context, VoidCallback setState) {
                   ? downloadPath
                   : null,
             );
-            if (path == null || path == downloadPath) return;
+            if (path == null ||
+                path == downloadPath ||
+                !_canChangeDownloadPath()) {
+              return;
+            }
             downloadPath = path;
             setState();
             Get.find<DownloadService>().initDownloadList();

@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:PiliPlus/common/motion.dart';
 import 'package:PiliPlus/common/widgets/fractionally_sized_box.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/gallery_viewer.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/hero_dialog_route.dart';
@@ -19,6 +20,7 @@ import 'package:PiliPlus/pages/common/publish/publish_route.dart';
 import 'package:PiliPlus/pages/contact/view.dart';
 import 'package:PiliPlus/pages/fav_panel/view.dart';
 import 'package:PiliPlus/pages/share/view.dart';
+import 'package:PiliPlus/router/video_detail_route.dart';
 import 'package:PiliPlus/utils/android/android_helper.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
@@ -98,6 +100,7 @@ abstract final class PageUtils {
     if (context.mounted) {
       showModalBottomSheet(
         context: context,
+        sheetAnimationStyle: AppMotion.sheet(context),
         builder: (context) => SharePanel(
           content: content,
           userList: userList,
@@ -156,6 +159,7 @@ abstract final class PageUtils {
   }) {
     showModalBottomSheet(
       context: context,
+      sheetAnimationStyle: AppMotion.sheet(context),
       useSafeArea: true,
       isScrollControlled: true,
       constraints: BoxConstraints(
@@ -483,7 +487,11 @@ abstract final class PageUtils {
             ),
           );
         },
-        transitionDuration: const Duration(milliseconds: 350),
+        transitionDuration: AppMotion.duration(context, AppMotion.reveal),
+        reverseTransitionDuration: AppMotion.duration(
+          context,
+          AppMotion.feedback,
+        ),
         transitionBuilder: (context, animation, secondaryAnimation, child) {
           final begin = MediaQuery.isPortraitOf(context)
               ? const Offset(0.0, 1.0)
@@ -493,7 +501,7 @@ abstract final class PageUtils {
               Tween<Offset>(
                 begin: begin,
                 end: Offset.zero,
-              ).chain(CurveTween(curve: Curves.easeInOut)),
+              ).chain(CurveTween(curve: AppMotion.settle)),
             ),
             child: child,
           );
@@ -553,7 +561,7 @@ abstract final class PageUtils {
       secondRpIdKey: ?secondRpId,
       ...?extraArguments,
     };
-    return PageUtils.toDupNamed('/videoV', arguments: arguments, off: off);
+    return VideoDetailRoute.open(arguments, replace: off);
   }
 
   static final _pgcRegex = RegExp(r'(ep|ss)(\d+)');

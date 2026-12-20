@@ -51,11 +51,13 @@ mixin MainReplyLocateMixin on ReplyLocateMixin<MainListReply> {
 
   void onAnimRootReply(ReplyInfo rootReply) {
     targetRootRpId = rootRpId;
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => colorAnimController
-          .forward(from: 0)
-          .whenComplete(clearTargetRootRpId),
-    );
+    final generation = listGeneration;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (isClosed || generation != listGeneration) return;
+      colorAnimController.forward(from: 0).whenComplete(() {
+        if (!isClosed && generation == listGeneration) clearTargetRootRpId();
+      });
+    });
   }
 }
 

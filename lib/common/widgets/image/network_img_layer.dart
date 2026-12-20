@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/models/common/image_type.dart';
+import 'package:PiliPlus/utils/android/image_cache_policy.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -22,6 +23,7 @@ class NetworkImgLayer extends StatelessWidget {
     this.fit = .cover,
     this.alignment = .center,
     this.cacheWidth,
+    this.videoCover = false,
   });
 
   final String? src;
@@ -36,6 +38,7 @@ class NetworkImgLayer extends StatelessWidget {
   final BoxFit fit;
   final Alignment alignment;
   final bool? cacheWidth;
+  final bool videoCover;
 
   static Color? reduceLuxColor = Pref.reduceLuxColor;
   static bool reduce = false;
@@ -70,25 +73,35 @@ class NetworkImgLayer extends StatelessWidget {
     } else {
       memCacheHeight = height.cacheSize(context);
     }
-    return CachedNetworkImage(
-      gaplessPlayback: true,
-      imageUrl: ImageUtils.thumbnailUrl(src, quality),
-      width: width,
-      height: height,
-      memCacheWidth: memCacheWidth,
-      memCacheHeight: memCacheHeight,
-      fit: fit,
-      alignment: alignment,
-      fadeOutDuration: fadeOutDuration,
-      fadeInDuration: fadeInDuration,
-      filterQuality: FilterQuality.low,
-      placeholder: (_, _) =>
-          getPlaceHolder?.call() ??
-          _placeholder(context, isEmote: isEmote, isAvatar: isAvatar),
-      errorBuilder: (_, _, _) =>
-          _placeholder(context, isEmote: isEmote, isAvatar: isAvatar),
-      colorBlendMode: reduce ? BlendMode.modulate : null,
-      color: reduce ? reduceLuxColor : null,
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    Widget image(VideoCoverMode mode) {
+      final skipFade = reduced || mode == VideoCoverMode.powerSave;
+      return CachedNetworkImage(
+        gaplessPlayback: true,
+        imageUrl: ImageUtils.thumbnailUrl(src, quality),
+        width: width,
+        height: height,
+        memCacheWidth: mode.decodeSize(memCacheWidth, width),
+        memCacheHeight: mode.decodeSize(memCacheHeight, height),
+        fit: fit,
+        alignment: alignment,
+        fadeOutDuration: skipFade ? Duration.zero : fadeOutDuration,
+        fadeInDuration: skipFade ? Duration.zero : fadeInDuration,
+        filterQuality: FilterQuality.low,
+        placeholder: (_, _) =>
+            getPlaceHolder?.call() ??
+            _placeholder(context, isEmote: isEmote, isAvatar: isAvatar),
+        errorBuilder: (_, _, _) =>
+            _placeholder(context, isEmote: isEmote, isAvatar: isAvatar),
+        colorBlendMode: reduce ? BlendMode.modulate : null,
+        color: reduce ? reduceLuxColor : null,
+      );
+    }
+
+    if (!videoCover) return image(VideoCoverMode.normal);
+    return ValueListenableBuilder(
+      valueListenable: AndroidImageCachePolicy.coverChanges,
+      builder: (_, mode, _) => image(mode),
     );
   }
 

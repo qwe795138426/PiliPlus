@@ -47,10 +47,11 @@ class RcmdController extends CommonListController with RefreshImplMixin {
 
   @override
   void handleListResponse(List dataList) {
+    if (page == 0) lastRefreshAt = null;
     if (enableSaveLastData && page == 0) {
       if (loadingState.value case Success(:final response)) {
         if (response != null && response.isNotEmpty) {
-          if (savedRcmdTip) {
+          if (savedRcmdTip && dataList.isNotEmpty) {
             lastRefreshAt = dataList.length;
           }
           if (response.length > 200) {
@@ -63,8 +64,23 @@ class RcmdController extends CommonListController with RefreshImplMixin {
     }
   }
 
+  void removeRecommendation(Object item) {
+    if (isClosed || loadingState.value is! Success) return;
+    final list = loadingState.value.data;
+    if (list == null) return;
+    final index = list.indexWhere((value) => identical(value, item));
+    if (index < 0) return;
+    list.removeAt(index);
+    if (lastRefreshAt case final marker?) {
+      final next = index < marker ? marker - 1 : marker;
+      lastRefreshAt = next > 0 && next < list.length ? next : null;
+    }
+    loadingState.refresh();
+  }
+
   @override
   Future<void> onRefresh() {
+    if (isLoading) return Future<void>.value();
     page = 0;
     isEnd = false;
     return queryData();

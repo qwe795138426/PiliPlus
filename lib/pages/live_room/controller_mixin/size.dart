@@ -10,10 +10,18 @@ mixin _LiveSizeMixin on GetxController, _LiveDataMixin {
   }
 
   void _startSizeSub() {
-    if (isPortrait.value) return;
     _stopSizeSub();
+    if (isPortrait.value) return;
+    final owner = PlPlayerController.playOwner;
+    final source = plPlayerController.playbackSource;
     _sizeSub = plPlayerController.videoPlayerController?.stream.size.listen(
-      _onSizeChanged,
+      (value) {
+        if (!isClosed &&
+            PlPlayerController.playOwner == owner &&
+            plPlayerController.playbackSource == source) {
+          _onSizeChanged(value);
+        }
+      },
     );
   }
 

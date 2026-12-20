@@ -333,7 +333,7 @@ class VideoDetailController extends GetxController
     } catch (_) {}
   }
 
-  final isLoginVideo = Accounts.get(AccountType.video).isLogin;
+  late final isLoginVideo = Accounts.get(AccountType.video).isLogin;
 
   late final watchProgress = GStorage.watchProgress;
   void cacheLocalProgress() {
@@ -402,12 +402,6 @@ class VideoDetailController extends GetxController
   void onInit() {
     super.onInit();
     args = Get.arguments;
-    // 弹幕时间点跳过（Re:BilibiliSponsorBlock danmakuSkip 移植）
-    if (danmakuSkipType != SkipType.disable) {
-      plPlayerController.onDanmakuLoaded = (sourceCid, elems) {
-        if (sourceCid == cid.value) addDanmakuSegments(elems);
-      };
-    }
     videoType = args['videoType'];
     if (videoType == VideoType.pgc) {
       if (!isLoginVideo) {
@@ -581,6 +575,15 @@ class VideoDetailController extends GetxController
   BlockConfigMixin get blockConfig => plPlayerController;
   @override
   Player? get player => plPlayerController.videoPlayerController;
+  int? _skipSource;
+  @override
+  int get skipCid => cid.value;
+  @override
+  bool get ownsSkipSource =>
+      _ownsPlayer &&
+      _skipSource == plPlayerController.playbackSource &&
+      plPlayerController.cid == cid.value;
+
   @override
   bool get isFullScreen => plPlayerController.isFullScreen.value;
   @override
@@ -766,10 +769,22 @@ class VideoDetailController extends GetxController
   Future<void> playerInit({
     bool? autoplay,
     bool autoFullScreenFlag = false,
+    Duration? resumeAt,
   }) async {
-    Duration? seek = defaultST ?? playedTime;
-    if (seek == .zero) seek = null;
-    seek ??= getFirstSegment();
+    if (!_ownsPlayer || (!isFileSource && videoUrl == null)) return;
+    cancelBlockListener();
+    _skipSource = null;
+    plPlayerController.onDanmakuLoaded = null;
+    final init = ++_playerInit;
+    final episode = cid.value;
+    bool current() =>
+        _ownsPlayer && init == _playerInit && episode == cid.value;
+    var initialized = false;
+    Duration? seek = resumeAt ?? defaultST ?? playedTime;
+    if (resumeAt == null) {
+      if (seek == .zero) seek = null;
+      seek ??= getFirstSegment();
+    }
     await plPlayerController.setDataSource(
       isFileSource
           ? FileSource(
@@ -790,12 +805,23 @@ class VideoDetailController extends GetxController
       aid: aid,
       bvid: bvid,
       cid: cid.value,
-      autoplay: autoplay ?? _autoPlay.value,
+      autoplay:
+          autoplay ?? plPlayerController.autoplayForSource(_autoPlay.value),
       epid: isUgc ? null : epId,
       seasonId: isUgc ? null : seasonId,
       pgcType: isUgc ? null : pgcType,
       videoType: videoType,
       onInit: () {
+        if (!current()) return;
+        initialized = true;
+        _skipSource = plPlayerController.playbackSource;
+        if (danmakuSkipType != SkipType.disable) {
+          plPlayerController.onDanmakuLoaded = (sourceCid, elems) {
+            if (current() && ownsSkipSource && sourceCid == episode) {
+              addDanmakuSegments(elems);
+            }
+          };
+        }
         videoState.value = true;
         setSubtitle(vttSubtitlesIndex.value);
       },
@@ -806,7 +832,7 @@ class VideoDetailController extends GetxController
       rotate: _rotate,
     );
 
-    if (isClosed) return;
+    if (!initialized || !current()) return;
 
     if (showBlockControls) {
       initSkip();
@@ -826,6 +852,17 @@ class VideoDetailController extends GetxController
   }
 
   bool isQuerying = false;
+  int _episodeRequest = 0;
+
+  bool Function() beginEpisodeChange() {
+    final request = ++_episodeRequest;
+    return () => request == _episodeRequest && _ownsPlayer;
+  }
+
+  int _videoQuery = 0;
+  int _playerInit = 0;
+  bool get _ownsPlayer =>
+      !isClosed && PlPlayerController.playOwner?.tag == heroTag;
 
   final languages = Rxn<List<LanguageItem>>();
   final currLang = Rxn<String>();
@@ -839,7 +876,9 @@ class VideoDetailController extends GetxController
     queryVideoUrl(fromReset: true);
   }
 
-  Future<LoadingState<PlayUrlModel>> _getVideoUrl(int quality) {
+  Future<bool> get videoWifi => ConnectivityUtils.isWiFi;
+
+  Future<LoadingState<PlayUrlModel>> fetchVideoUrl(int quality) {
     return VideoHttp.videoUrl(
       cid: cid.value,
       bvid: bvid,
@@ -854,11 +893,12 @@ class VideoDetailController extends GetxController
   }
 
   Future<void> _supplementVideoQualities() async {
+    final target = data;
     final quality = data.missingVideoQualityBelowHighest;
     if (quality == -1) return;
-    final result = await _getVideoUrl(quality);
+    final result = await fetchVideoUrl(quality);
     if (result case Success(:final response)) {
-      data.dash!.video!.merge(response.dash?.video);
+      target.dash!.video!.merge(response.dash?.video);
     }
   }
 
@@ -873,24 +913,30 @@ class VideoDetailController extends GetxController
     if (isFileSource) {
       return initPlayerIfNeeded(autoFullScreenFlag);
     }
-    if (isQuerying) {
-      return;
-    }
+    if (isClosed || (isQuerying && !fromReset)) return;
+    final query = ++_videoQuery;
+    final episode = cid.value;
+    bool current() => !isClosed && query == _videoQuery && episode == cid.value;
     isQuerying = true;
     try {
-      await _queryVideoUrl(fromReset, autoFullScreenFlag);
+      await _queryVideoUrl(fromReset, autoFullScreenFlag, current);
     } finally {
-      isQuerying = false;
+      if (query == _videoQuery) isQuerying = false;
     }
   }
 
   @pragma('vm:prefer-inline')
-  Future<void> _queryVideoUrl(bool fromReset, bool autoFullScreenFlag) async {
+  Future<void> _queryVideoUrl(
+    bool fromReset,
+    bool autoFullScreenFlag,
+    bool Function() current,
+  ) async {
     if (plPlayerController.enableSponsorBlock && isBlock && !fromReset) {
       querySponsorBlock(bvid: bvid, cid: cid.value);
     }
     if (PlatformUtils.isMobile || Platform.isLinux) {
-      final isWiFi = await ConnectivityUtils.isWiFi;
+      final isWiFi = await videoWifi;
+      if (!current()) return;
       if (plPlayerController.cacheVideoQa == null) {
         plPlayerController
           ..cacheVideoQa = isWiFi
@@ -903,11 +949,13 @@ class VideoDetailController extends GetxController
       preferCodecs = isWiFi ? Pref.preferCodecs : Pref.preferCodecsCellular;
     }
 
-    final result = await _getVideoUrl(VideoQuality.hdrVivid.code);
+    final result = await fetchVideoUrl(VideoQuality.hdrVivid.code);
+    if (!current()) return;
 
     if (result case Success(:final response)) {
       data = response;
       if (data.dash != null) await _supplementVideoQualities();
+      if (!current()) return;
 
       languages.value = data.language?.items;
       currLang.value = data.curLanguage;
@@ -974,7 +1022,7 @@ class VideoDetailController extends GetxController
           SmartDialog.showToast('视频资源不存在');
           _autoPlay.value = false;
           videoState.value = false;
-          if (plPlayerController.isFullScreen.value) {
+          if (_ownsPlayer && plPlayerController.isFullScreen.value) {
             plPlayerController.triggerFullScreen(status: false);
           }
           return;
@@ -1025,7 +1073,7 @@ class VideoDetailController extends GetxController
     } else {
       _autoPlay.value = false;
       videoState.value = false;
-      if (plPlayerController.isFullScreen.value) {
+      if (_ownsPlayer && plPlayerController.isFullScreen.value) {
         plPlayerController.triggerFullScreen(status: false);
       }
       result.toast();
@@ -1300,7 +1348,11 @@ class VideoDetailController extends GetxController
 
   @override
   void onClose() {
-    plPlayerController.onDanmakuLoaded = null;
+    _videoQuery++;
+    _playerInit++;
+    if (PlPlayerController.playOwner?.tag == heroTag) {
+      plPlayerController.onDanmakuLoaded = null;
+    }
     cid.close();
     if (isFileSource) {
       cacheLocalProgress();
@@ -1318,6 +1370,10 @@ class VideoDetailController extends GetxController
   }
 
   void onReset({bool isStein = false}) {
+    _videoQuery++;
+    _playerInit++;
+    isQuerying = false;
+    if (_ownsPlayer) plPlayerController.invalidateSource();
     if (isFileSource) {
       cacheLocalProgress();
     }
@@ -1337,6 +1393,7 @@ class VideoDetailController extends GetxController
 
     // sponsor block（含弹幕时间点片段：即使 SB 关闭，弹幕跳过开启时也需清理）
     resetBlock();
+    postList.clear();
 
     // view point
     if (plPlayerController.showViewPoints) {
