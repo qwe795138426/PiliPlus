@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:PiliPlus/utils/android/video_refresh.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -96,10 +97,10 @@ class _SetDisplayModeState extends State<SetDisplayMode> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding:
-                MediaQuery.viewPaddingOf(context).copyWith(top: 0, bottom: 0) +
-                const EdgeInsets.only(left: 25, top: 10, bottom: 5),
+          ViewSafeArea.horizontal(
+            minTop: 10,
+            minLeft: 25,
+            minBottom: 5,
             child: Text(
               _error ??
                   (active == null

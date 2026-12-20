@@ -118,7 +118,7 @@ void main() {
               onTap: () => taps++,
             ),
             AppBarAni(
-              controller: controller,
+              toolbarAnimCtr: controller,
               isTop: true,
               isFullScreen: false,
               removeSafeArea: true,

@@ -1,6 +1,6 @@
 import 'package:PiliPlus/utils/android/image_cache_policy.dart';
 import 'package:PiliPlus/utils/utils.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart' show NativePlayer;
 
 class PlayerDiagnostics {

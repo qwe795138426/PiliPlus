@@ -52,7 +52,10 @@ mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
   }
 
   void _startLiveTraceTimer() {
-    if (_liveTraceReq == null || isClosed || _liveTraceTimer != null) {
+    if (_liveTraceReq == null ||
+        !_ownsPlayer ||
+        !plPlayerController.wantsPlay ||
+        _liveTraceTimer != null) {
       return;
     }
     _liveTraceReq!.seqId = 0; // reset
@@ -70,6 +73,13 @@ mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
   }
 
   Future<void> _onLiveTrace([_]) async {
+    // A pushed route may leave the stream playing, or take over the player.
+    if (!_ownsPlayer ||
+        !plPlayerController.showDanmaku ||
+        !plPlayerController.wantsPlay) {
+      _stopLiveTraceTimer();
+      return;
+    }
     final generation = _traceGeneration;
     if (kDebugMode) logger.i('liveTraceReq: $_liveTraceReq');
     final res = _liveTraceReq!.seqId == 0

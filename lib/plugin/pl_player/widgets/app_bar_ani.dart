@@ -6,14 +6,14 @@ class AppBarAni extends StatelessWidget {
   const AppBarAni({
     super.key,
     required this.child,
-    required this.controller,
+    required this.toolbarAnimCtr,
     required this.isTop,
     required this.isFullScreen,
     required this.removeSafeArea,
   });
 
   final Widget child;
-  final AnimationController controller;
+  final AnimationController toolbarAnimCtr;
   final bool isTop;
   final bool isFullScreen;
   final bool removeSafeArea;
@@ -50,6 +50,7 @@ class AppBarAni extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final controller = toolbarAnimCtr;
     final progress = controller.drive(CurveTween(curve: AppMotion.settle));
     return AnimatedBuilder(
       animation: controller,
@@ -69,7 +70,7 @@ class AppBarAni extends StatelessWidget {
             ),
             child: removeSafeArea
                 ? child
-                : ViewSafeArea(
+                : ViewSafeArea.only(
                     left: isFullScreen,
                     right: isFullScreen,
                     child: child,

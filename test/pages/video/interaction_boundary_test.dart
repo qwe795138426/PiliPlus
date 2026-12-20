@@ -37,6 +37,7 @@ class _Replies extends ReplyController<MainListReply> with DafeiyuFilterMixin {
     avatarRequests++;
     return avatar.future;
   }
+
   @override
   Future<LoadingState<MainListReply>> customGetData() {
     final request = Completer<LoadingState<MainListReply>>();
@@ -84,7 +85,7 @@ class _Skips extends GetxController with BlockConfigMixin, BlockMixin {
 
   void tick(int seconds) => positions.add(Duration(seconds: seconds));
   @override
-  Future<void> seekTo(Duration duration) async => seeks.add(duration.inSeconds);
+  Future<void> onSeek(Duration duration) async => seeks.add(duration.inSeconds);
 }
 
 ReplyInfo comment(

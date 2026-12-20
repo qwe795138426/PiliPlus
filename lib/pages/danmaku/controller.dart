@@ -21,17 +21,16 @@ class PlDanmakuController {
     this._isFileSource,
   ) : _mergeDanmaku = _plPlayerController.mergeDanmaku;
 
-  final int _cid;
-  final PlPlayerController _plPlayerController;
   final bool _mergeDanmaku;
   final bool _isFileSource;
-
   late final _isLogin = Accounts.main.isLogin;
+  final PlPlayerController _plPlayerController;
 
   final _local = <int, List<DanmakuElem>>{};
   final _window = SegmentWindow<DanmakuElem>();
 
-  final _retry = SegmentRetry();
+  int _cid;
+  var _retry = SegmentRetry();
   final _clock = Stopwatch()..start();
   bool _disposed = false;
 
@@ -39,6 +38,14 @@ class PlDanmakuController {
     _disposed = true;
     _local.clear();
     _window.clear();
+  }
+
+  void reset(int cid) {
+    _cid = cid;
+    _local.clear();
+    _window.clear();
+    _retry = SegmentRetry();
+    _fileDmLoaded = false;
   }
 
   Future<void> queryDanmaku(int segmentIndex) async {
@@ -147,6 +154,7 @@ class PlDanmakuController {
   @pragma('vm:notify-debugger-on-exception')
   Future<void> _initFileDm() async {
     try {
+      final cid = _cid;
       final file = File(
         path.join(
           (_plPlayerController.dataSource as FileSource).dir,
@@ -155,7 +163,7 @@ class PlDanmakuController {
       );
       if (!file.existsSync()) return;
       final bytes = await file.readAsBytes();
-      if (bytes.isEmpty) return;
+      if (cid != _cid || bytes.isEmpty) return;
       final elem = DmSegMobileReply.fromBuffer(bytes).elems;
       _handleDanmaku(elem, _local);
     } catch (e, s) {

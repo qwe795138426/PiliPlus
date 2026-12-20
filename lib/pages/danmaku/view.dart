@@ -18,7 +18,6 @@ class PlDanmaku extends StatefulWidget {
   final bool isPipMode;
   final bool isFullScreen;
   final bool isFileSource;
-  final Size size;
 
   const PlDanmaku({
     super.key,
@@ -27,7 +26,6 @@ class PlDanmaku extends StatefulWidget {
     this.isPipMode = false,
     required this.isFullScreen,
     required this.isFileSource,
-    required this.size,
   });
 
   @override
@@ -79,6 +77,11 @@ class _PlDanmakuState extends State<PlDanmaku> {
           speed: playerController.playbackSpeed,
         ),
       );
+    }
+    if (widget.cid != oldWidget.cid) {
+      latestAddedPosition = -1;
+      _controller?.clear();
+      _plDanmakuController.reset(widget.cid);
     }
   }
 
@@ -187,7 +190,6 @@ class _PlDanmakuState extends State<PlDanmaku> {
         playerController.danmakuController = _controller = e;
       },
       option: option,
-      size: widget.size,
     );
     return Obx(() {
       final visible = playerController.shouldRenderDanmaku(

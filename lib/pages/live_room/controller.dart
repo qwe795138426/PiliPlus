@@ -28,7 +28,6 @@ import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
 import 'package:PiliPlus/pages/fans_medal/controller.dart';
 import 'package:PiliPlus/pages/live_room/interaction_session.dart';
 import 'package:PiliPlus/pages/live_room/send_danmaku/view.dart';
-import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/danmaku_options.dart';
@@ -99,17 +98,17 @@ class LiveRoomController extends GetxController
   @override
   final plPlayerController = PlPlayerController.getInstance(isLive: true);
 
-  void startService({bool startDM = true}) {
+  void startService({bool startTrace = true, bool startDM = true}) {
     if (!_ownsPlayer || !plPlayerController.showDanmaku) return;
     _startLiveTimeTimer();
-    _startLiveTraceTimer();
+    if (startTrace) _startLiveTraceTimer();
     if (startDM) startLiveMsgStream();
   }
 
-  void stopService({bool stopDM = true}) {
+  void stopService({bool stopTrace = true, bool stopDM = true}) {
     _likes.reset();
     _stopLiveTimeTimer();
-    _stopLiveTraceTimer();
+    if (stopTrace) _stopLiveTraceTimer();
     if (stopDM) stopLiveMsgStream();
   }
 
@@ -143,7 +142,7 @@ class LiveRoomController extends GetxController
       NetworkSource(videoSource: videoUrl!, audioSource: null),
       isLive: true,
       autoplay: autoplay,
-      isVertical: isPortrait.value,
+      isVertical: isVertical.value,
       autoFullScreenFlag: autoFullScreenFlag,
       onInit: () {
         if (_ownsPlayer && init == _initialization) _startSizeSub();
@@ -197,7 +196,7 @@ class LiveRoomController extends GetxController
       liveTime.value = response.liveTime;
       if (plPlayerController.showDanmaku) _startLiveTimeTimer();
 
-      isPortrait.value = response.isPortrait ?? false;
+      isVertical.value = response.isPortrait ?? false;
       stream = playurl.stream;
       _initStreamIndex();
       await Future.wait([

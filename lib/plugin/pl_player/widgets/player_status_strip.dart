@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class PlayerStatusStrip extends StatelessWidget {
   const PlayerStatusStrip({super.key, required this.time, this.battery});

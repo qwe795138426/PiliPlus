@@ -1,8 +1,7 @@
 import 'package:PiliPlus/pages/video/widgets/player_info.dart';
 import 'package:PiliPlus/utils/android/image_cache_policy.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 PlayerInfo info({
   int decoderDrops = 0,
