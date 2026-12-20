@@ -193,7 +193,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
     plPlayerController.removeStatusLister(playerListener);
     liveController
       ..danmakuController?.clear()
-      ..stopService(stopTrace: false)
+      ..stopService()
       ..isPlaying = plPlayerController.playerStatus.isPlaying;
     super.didPushNext();
   }

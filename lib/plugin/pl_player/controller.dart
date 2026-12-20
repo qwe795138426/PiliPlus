@@ -1764,10 +1764,12 @@ class PlPlayerController
     }
   }
 
-  void onForwardBackward(Duration duration) {
-    seekTo(
+  Future<void> onForwardBackward(Duration duration) async {
+    final intent = playbackIntent;
+    await seekTo(
       duration.clamp(Duration.zero, videoPlayerController!.state.duration),
-    ).whenComplete(play);
+    );
+    if (intent == playbackIntent) await play();
   }
 
   void doubleTapFuc(DoubleTapType type) {

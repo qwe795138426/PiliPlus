@@ -55,9 +55,9 @@ class OnlineAudioController extends GetxController
   Int64? extraId;
   late final PlaylistSource from;
   @override
-  late final bool isUgc = itemType == 1;
+  bool get isUgc => itemType == 1;
 
-  late int cacheAudioQa;
+  late int cacheAudioQa = Pref.defaultAudioQa;
   @override
   int? get skipCid => subId.firstOrNull?.toInt();
 
@@ -85,6 +85,8 @@ class OnlineAudioController extends GetxController
       this.extraId = Int64(extraId);
     }
 
+    beginMedia();
+    final generation = mediaGeneration;
     _queryPlayList(isInit: true);
 
     final String? audioUrl = args['audioUrl'];
@@ -100,8 +102,8 @@ class OnlineAudioController extends GetxController
     ConnectivityUtils.isWiFi.then((isWiFi) {
       if (isClosed) return;
       cacheAudioQa = isWiFi ? Pref.defaultAudioQa : Pref.defaultAudioQaCellular;
-      if (!hasAudioUrl) {
-        _queryPlayUrl();
+      if (!hasAudioUrl && generation == mediaGeneration) {
+        _queryPlayUrl(initial: true);
       }
     });
   }
@@ -171,7 +173,6 @@ class OnlineAudioController extends GetxController
 
   @pragma('vm:notify-debugger-on-exception')
   void _querySponsorBlock() {
-    beginMedia();
     if (isUgc && enableSponsorBlock) {
       try {
         final bvid = IdUtils.av2bv(oid.toInt());
@@ -181,14 +182,18 @@ class OnlineAudioController extends GetxController
     }
   }
 
-  Future<bool> _queryPlayUrl() async {
+  @protected
+  Future<LoadingState<PlayURLResp>> fetchPlayUrl() => AudioGrpc.audioPlayUrl(
+    itemType: itemType,
+    oid: oid,
+    subId: subId,
+  );
+
+  Future<bool> _queryPlayUrl({bool initial = false}) async {
+    if (!initial) beginMedia();
     _querySponsorBlock();
     final generation = mediaGeneration;
-    final res = await AudioGrpc.audioPlayUrl(
-      itemType: itemType,
-      oid: oid,
-      subId: subId,
-    );
+    final res = await fetchPlayUrl();
     if (isClosed || generation != mediaGeneration) return false;
     if (res case Success(:final response)) {
       _onPlay(response);
@@ -474,11 +479,7 @@ class OnlineAudioController extends GetxController
           final nextPart = parts[nextIndex];
           oid = nextPart.oid;
           this.subId = [nextPart.subId];
-          _queryPlayUrl().then((res) {
-            if (res) {
-              videoDetailController = null;
-            }
-          });
+          _queryPlayUrl();
           return true;
         }
       }
@@ -509,7 +510,6 @@ class OnlineAudioController extends GetxController
     itemType = item.itemType;
     _queryPlayUrl().then((res) {
       if (res) {
-        videoDetailController = null;
         updateCurrItem(audioItem);
       }
     });

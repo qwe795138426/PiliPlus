@@ -82,7 +82,7 @@ mixin BlockMixin on GetxController {
 
   bool get isUgc;
   bool get isFileSource => false;
-  late final isBlock = isUgc || !blockConfig.enablePgcSkip;
+  bool get isBlock => isUgc || !blockConfig.enablePgcSkip;
 
   bool get ownsSkipSource => !isClosed;
   int? get skipCid => null;

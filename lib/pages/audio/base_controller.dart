@@ -8,6 +8,7 @@ import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
+import 'package:PiliPlus/services/audio_session.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart'
     show shutdownTimerService;
@@ -28,15 +29,28 @@ mixin BaseAudioController<T>
         TickerProvider,
         BlockConfigMixin,
         BlockMixin,
-        AudioNormalizationMixin {
+        AudioNormalizationMixin
+    implements AudioFocusOwner {
   late final Future<void> _playerReady = _initPlayer();
   int mediaGeneration = 0;
   int _playRequest = 0;
+  bool _wantsPlay = false;
   bool _skipReady = false;
+  bool get _ownsFocus =>
+      !isClosed &&
+      (audioSessionHandler == null ||
+          identical(audioSessionHandler?.owner, this));
   @override
   bool get ownsSkipSource => !isClosed && _skipReady;
 
   void beginMedia() {
+    if (mediaGeneration != 0) {
+      if (isPlaying()) player?.pause();
+      videoDetailController = null;
+      start = null;
+    }
+    setDucked(false);
+    _wantsPlay = audioSessionHandler?.interrupted != true;
     mediaGeneration++;
     _playRequest++;
     _skipReady = false;
@@ -79,6 +93,7 @@ mixin BaseAudioController<T>
       } catch (_) {}
     }
 
+    audioSessionHandler?.owner = this;
     videoPlayerServiceHandler
       ?..onPlay = onPlay
       ..onPause = onPause
@@ -151,24 +166,68 @@ mixin BaseAudioController<T>
     return player?.state.playing ?? false;
   }
 
+  bool _ducked = false;
+  double _localVolume = 1;
+
+  @override
+  Future<void>? setVolumeCapped(Player? player, double volume) {
+    _localVolume = volume;
+    return super.setVolumeCapped(player, _ducked ? volume * 0.5 : volume);
+  }
+
+  @override
+  void setDucked(bool duck) {
+    if (isClosed || duck == _ducked || (duck && !isPlaying())) return;
+    _ducked = duck;
+    setVolumeCapped(player, _localVolume);
+  }
+
+  @override
+  void Function()? interrupt() {
+    if (!_wantsPlay || isClosed) return null;
+    onPause();
+    final request = _playRequest;
+    return () {
+      // beginMedia and explicit controls both revoke the captured right.
+      if (!isClosed && request == _playRequest) onPlay();
+    };
+  }
+
   Future<void> onPlay() async {
-    if (player == null) return;
+    if (!_ownsFocus || audioSessionHandler?.interrupted == true) return;
+    _wantsPlay = true;
     final request = ++_playRequest;
+    if (!_skipReady || player == null) return;
+    final generation = mediaGeneration;
     final granted = await audioSessionHandler?.setActive(true);
-    if (granted == false ||
-        request != _playRequest ||
-        isClosed ||
+    if (request != _playRequest ||
+        !_ownsFocus ||
         audioSessionHandler?.interrupted == true) {
       return;
     }
+    if (granted == false) {
+      _wantsPlay = false;
+      return;
+    }
     await player?.play();
+    if (!isClosed &&
+        (!_ownsFocus ||
+            !_wantsPlay ||
+            (generation != mediaGeneration && !_skipReady))) {
+      await player?.pause();
+    }
   }
 
+  @override
   Future<void> onPause() async {
-    _playRequest++;
+    _wantsPlay = false;
+    final request = ++_playRequest;
+    setDucked(false);
     if (player == null) return;
     await player!.pause();
-    await audioSessionHandler?.setActive(false);
+    if (_ownsFocus && request == _playRequest) {
+      await audioSessionHandler?.setActive(false);
+    }
   }
 
   Future<void>? playOrPause() {
@@ -209,7 +268,6 @@ mixin BaseAudioController<T>
     Volume? volume,
   }) async {
     final generation = mediaGeneration;
-    final request = _playRequest;
     await _playerReady;
     if (isClosed || generation != mediaGeneration || player == null) return;
     _setMediaHeaderIfNeeded(grpc);
@@ -221,7 +279,7 @@ mixin BaseAudioController<T>
     _skipReady = true;
     initSkip();
     start = null;
-    if (request == _playRequest) await onPlay();
+    if (_wantsPlay) await onPlay();
   }
 
   void updatePlaybackState({Duration? position, String? debugLabel}) {
@@ -235,16 +293,17 @@ mixin BaseAudioController<T>
     );
   }
 
+  Future<Player> createPlayer() => Player.create(
+    configuration: PlayerConfiguration(
+      options: {
+        if (Platform.isAndroid) 'ao': Pref.audioOutput,
+        ...Pref.initBuffer(),
+      },
+    ),
+  );
   Future<void> _initPlayer() async {
     assert(player == null, subscriptions = null);
-    player = await Player.create(
-      configuration: PlayerConfiguration(
-        options: {
-          if (Platform.isAndroid) 'ao': Pref.audioOutput,
-          ...Pref.initBuffer(),
-        },
-      ),
-    );
+    player = await createPlayer();
     if (isClosed) {
       player!.dispose();
       player = null;
@@ -291,8 +350,9 @@ mixin BaseAudioController<T>
         }
       }),
       stream.completed.listen((completed) {
-        videoDetailController?.playedTime = player!.state.duration;
-        if (completed) {
+        if (completed && _skipReady) {
+          videoDetailController?.playedTime = player!.state.duration;
+          if (!_wantsPlay) return;
           playerStatus = .completed;
           startStatusTimer();
           if (shutdownTimerService.isWaiting) {
@@ -347,20 +407,29 @@ mixin BaseAudioController<T>
 
   @override
   void onClose() {
+    _playRequest++;
+    _wantsPlay = false;
+    if (identical(audioSessionHandler?.owner, this)) {
+      audioSessionHandler?.owner = null;
+    }
     stopStatusTimer();
-    shutdownTimerService
-      ..onPause = null
-      ..isPlaying = null
-      ..reset();
-    videoPlayerServiceHandler
-      ?..onPlay = null
-      ..onPause = null
-      ..onSeek = null
-      ..onSkipToNext = null
-      ..onSkipToPrevious = null
-      ..isPlaying = null
-      ..hasEpisodes = null
-      ..onVideoDetailDispose(hashCode.toString());
+    if (shutdownTimerService.onPause == onPause) {
+      shutdownTimerService
+        ..onPause = null
+        ..isPlaying = null
+        ..reset();
+    }
+    if (videoPlayerServiceHandler?.onPlay == onPlay) {
+      videoPlayerServiceHandler
+        ?..onPlay = null
+        ..onPause = null
+        ..onSeek = null
+        ..onSkipToNext = null
+        ..onSkipToPrevious = null
+        ..isPlaying = null
+        ..hasEpisodes = null
+        ..onVideoDetailDispose(hashCode.toString());
+    }
     subscriptions?.forEach((e) => e.cancel());
     subscriptions?.clear();
     subscriptions = null;

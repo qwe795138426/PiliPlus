@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pb.dart' as listener;
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/models_new/live/live_room_play_info/data.dart';
+import 'package:PiliPlus/models_new/live/live_trace/data.dart';
+import 'package:PiliPlus/pages/audio/offline_controller.dart';
+import 'package:PiliPlus/pages/audio/online_controller.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
@@ -13,6 +17,7 @@ import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
 import 'package:get/get.dart';
@@ -34,8 +39,9 @@ class _Focus extends Fake implements AudioSession {
   final events = StreamController<AudioInterruptionEvent>.broadcast(sync: true);
   @override
   Stream<AudioInterruptionEvent> get interruptionEventStream => events.stream;
+  final noisy = StreamController<void>.broadcast(sync: true);
   @override
-  Stream<void> get becomingNoisyEventStream => const Stream.empty();
+  Stream<void> get becomingNoisyEventStream => noisy.stream;
   void send(bool begin, AudioInterruptionType type) =>
       events.add(AudioInterruptionEvent(begin, type));
   @override
@@ -72,8 +78,22 @@ class _Player extends Fake implements Player {
   final volumes = <double>[];
   Completer<void>? opening;
   Completer<void>? starting;
+  Completer<void>? seeking;
+  final seeks = <Duration>[];
+  @override
+  Future<void> seek(Duration duration, {bool synchronized = true}) async {
+    seeks.add(duration);
+    await seeking?.future;
+  }
+
   @override
   bool disposed = false;
+  @override
+  void setMediaHeader({
+    String? userAgent,
+    String? referer,
+    Map<String, String>? headers,
+  }) {}
   @override
   Future<void> open(
     Playable playable, {
@@ -127,6 +147,51 @@ class _Player extends Fake implements Player {
   }
 }
 
+class _Online extends OnlineAudioController {
+  final native = _Player();
+  final requests = <Completer<LoadingState<listener.PlayURLResp>>>[];
+  @override
+  Future<Player> createPlayer() async => native;
+  @override
+  Future<LoadingState<listener.PlayURLResp>> fetchPlayUrl() {
+    final request = Completer<LoadingState<listener.PlayURLResp>>();
+    requests.add(request);
+    return request.future;
+  }
+
+  void reply(int index) => requests[index].complete(
+    Success(
+      listener.PlayURLResp(
+        playerInfo: [
+          MapEntry(
+            Int64.ONE,
+            listener.PlayInfo(
+              playUrl: listener.PlayURL(
+                durl: [
+                  listener.ResponseUrl(
+                    url: 'https://local.invalid/audio$index',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _Audio extends OfflineAudioController {
+  final native = _Player();
+  @override
+  Future<Player> createPlayer() async => native;
+  Future<void> load([Future<void>? url]) async {
+    beginMedia();
+    await url;
+    await onOpenMedia('https://local.invalid/audio');
+  }
+}
+
 class _Video extends VideoDetailController {
   _Video() {
     heroTag = 'test';
@@ -158,6 +223,35 @@ class _Live extends LiveRoomController {
     isMainLogin = false;
     currentQn.value = .fromCode(80);
   }
+  final traceRequests = <int>[];
+  final traceReplies = <Completer<LoadingState<LiveTraceResp>>>[];
+  void traceReady() => prepareTrace(
+    LiveTraceReq(
+      parentAreaId: 1,
+      areaId: 2,
+      roomId: 1,
+      liveBuvid: 'fixture',
+      ruid: 3,
+    ),
+  );
+  @override
+  Future<LoadingState<LiveTraceResp>> sendTrace(LiveTraceReq request) {
+    traceRequests.add(request.seqId);
+    final reply = Completer<LoadingState<LiveTraceResp>>();
+    traceReplies.add(reply);
+    return reply.future;
+  }
+
+  void replyTrace(int index) => traceReplies[index].complete(
+    const Success(
+      LiveTraceResp(
+        timestamp: 1,
+        interval: 1,
+        secretKey: '',
+        secretRule: [],
+      ),
+    ),
+  );
   final result = Completer<LoadingState<RoomPlayInfoData>>();
   @override
   Future<LoadingState<RoomPlayInfoData>> fetchLiveUrl() => result.future;
@@ -201,6 +295,7 @@ void main() {
     GStorage.video = await Hive.openBox('video', bytes: Uint8List(0));
     GStorage.localCache = await Hive.openBox('cache', bytes: Uint8List(0));
     await GStorage.setting.putAll({
+      SettingBoxKey.pgcSkipType: 1,
       SettingBoxKey.autoPlayEnable: true,
       SettingBoxKey.continuePlayInBackground: false,
       SettingBoxKey.suspendBackgroundVideo: true,
@@ -236,6 +331,7 @@ void main() {
         } finally {
           ctr.dispose();
           await focus.events.close();
+          await focus.noisy.close();
           audioSessionHandler = null;
         }
       });
@@ -247,6 +343,235 @@ void main() {
     expect(native.plays, 1);
     return video;
   }
+
+  playbackTest(
+    'repeat and fast seek respect later pause, background, focus denial and replacement',
+    (t) async {
+      await start();
+      await ctr.play(repeat: true);
+      expect(native.seeks.last, Duration.zero);
+      expect(native.plays, 2);
+      for (final action in ['pause', 'fast', 'background', 'denied', 'owner']) {
+        final gate = native.seeking = Completer<void>();
+        final request = action == 'fast'
+            ? ctr.onForwardBackward(Duration.zero)
+            : ctr.play(repeat: true);
+        await t.pump();
+        switch (action) {
+          case 'pause':
+          case 'fast':
+            await ctr.pause();
+          case 'background':
+            background();
+          case 'denied':
+            focus.grant = false;
+          case 'owner':
+            ctr.invalidateSource();
+        }
+        final before = native.plays;
+        gate.complete();
+        await request;
+        expect(native.plays, before, reason: action);
+        focus.grant = true;
+        foreground();
+        await t.pump();
+      }
+    },
+  );
+
+  playbackTest(
+    'online playIndex rejects stale URL and does not undo a media pause',
+    (t) async {
+      PlPlayerController.getInstance();
+      final audio = _Online()
+        ..playlist = List.generate(
+          3,
+          (i) => listener.DetailItem(
+            item: listener.PlayItem(
+              itemType: 2,
+              oid: Int64(i + 1),
+              subId: [Int64(i + 1)],
+            ),
+          ),
+        );
+      audioSessionHandler!.owner = audio;
+      audio.playIndex(0);
+      await audio.onPause();
+      audio.reply(0);
+      await t.pump();
+      expect(audio.native.opens, hasLength(1));
+      expect(audio.native.plays, 0);
+      await audio.onPlay();
+      audio
+        ..playIndex(1)
+        ..playIndex(2);
+      focus.noisy.add(null);
+      audio
+        ..reply(2)
+        ..reply(1);
+      await t.pump();
+      expect(audio.native.opens, hasLength(2));
+      expect(audio.native.opens.last.uri, endsWith('audio2'));
+      expect(audio.native.plays, 1);
+      expect(audio.native.state.playing, isFalse);
+      await audio.onPlay();
+      expect(audio.native.plays, 2);
+      await audio.native.dispose();
+    },
+  );
+
+  playbackTest(
+    'standalone initial and next URLs open paused after pause, noisy or permanent loss',
+    (t) async {
+      PlPlayerController.getInstance();
+      final audio = _Audio();
+      audioSessionHandler!.owner = audio;
+      for (final action in ['pause', 'noisy', 'loss']) {
+        final gate = Completer<void>();
+        final request = audio.load(gate.future);
+        final before = audio.native.plays;
+        switch (action) {
+          case 'pause':
+            await audio.onPause();
+          case 'noisy':
+            focus.noisy.add(null);
+          case 'loss':
+            focus.send(true, .unknown);
+        }
+        gate.complete();
+        await request;
+        expect(audio.native.plays, before);
+        expect(audio.native.state.playing, isFalse);
+        await audio.onPlay();
+        expect(audio.native.plays, before + 1);
+      }
+      expect(audio.native.opens, hasLength(3));
+      await audio.native.dispose();
+    },
+  );
+
+  playbackTest(
+    'standalone late grants and starts cannot override a newer pause or owner',
+    (t) async {
+      PlPlayerController.getInstance();
+      final audio = _Audio();
+      audioSessionHandler!.owner = audio;
+      final grant = focus.pending = Completer<bool>();
+      final load = audio.load();
+      await t.pump();
+      await audio.onPause();
+      grant.complete(true);
+      await load;
+      expect(audio.native.plays, 0);
+      final start = audio.native.starting = Completer<void>();
+      final play = audio.onPlay();
+      await t.pump();
+      await audio.onPause();
+      start.complete();
+      await play;
+      expect(audio.native.state.playing, isFalse);
+      final second = focus.pending = Completer<bool>();
+      final retry = audio.onPlay();
+      await t.pump();
+      audioSessionHandler!.owner = null;
+      second.complete(true);
+      await retry;
+      expect(audio.native.plays, 1);
+      await audio.native.dispose();
+    },
+  );
+
+  playbackTest(
+    'standalone transient gain belongs to one intent, media and owner',
+    (t) async {
+      PlPlayerController.getInstance();
+      final audio = _Audio();
+      audioSessionHandler!.owner = audio;
+      await audio.load();
+      focus
+        ..send(true, .pause)
+        ..send(false, .pause);
+      await t.pump();
+      expect(audio.native.plays, 2);
+      for (final action in ['pause', 'media', 'owner']) {
+        focus.send(true, .pause);
+        switch (action) {
+          case 'pause':
+            await audio.onPause();
+          case 'media':
+            await audio.load();
+          case 'owner':
+            audioSessionHandler!.owner = null;
+        }
+        final before = audio.native.plays;
+        focus.send(false, .pause);
+        await t.pump();
+        expect(audio.native.plays, before);
+        await audio.onPlay();
+      }
+      await audio.native.dispose();
+    },
+  );
+
+  playbackTest('iOS unknown end denies audio resume, pause end permits it', (
+    t,
+  ) async {
+    PlPlayerController.getInstance();
+    final ios = _Focus();
+    final audio = _Audio();
+    audioSessionHandler = AudioSessionHandler(session: ios, isIOS: true)
+      ..owner = audio;
+    await audio.load();
+    ios
+      ..send(true, .unknown)
+      ..send(false, .unknown);
+    await t.pump();
+    expect(audio.native.plays, 1);
+    await audio.onPlay();
+    ios
+      ..send(true, .unknown)
+      ..send(false, .pause);
+    await t.pump();
+    expect(audio.native.plays, 3);
+    await ios.events.close();
+    await ios.noisy.close();
+    await audio.native.dispose();
+  });
+
+  playbackTest(
+    'audio duck is local; changing media detaches video position and restores volume',
+    (t) async {
+      final audio = _Audio();
+      audioSessionHandler!.owner = audio;
+      final video = _Video()..playedTime = const Duration(seconds: 40);
+      audio.videoDetailController = video;
+      await audio.load();
+      expect(audio.videoDetailController, same(video));
+      audio.native.volumes.clear();
+      audio.setVolume(0.8);
+      focus
+        ..send(true, .duck)
+        ..send(true, .duck);
+      audio.setVolume(0.6);
+      focus
+        ..send(false, .duck)
+        ..send(true, .duck);
+      await audio.load();
+      expect(audio.native.volumes, [80, 40, 30, 60, 30, 60]);
+      expect(audio.videoDetailController, isNull);
+      expect(video.playedTime, const Duration(seconds: 40));
+      await audio.native.dispose();
+    },
+  );
+
+  test('mixed audio lists recalculate UGC and skip mode on every track', () {
+    final audio = OnlineAudioController();
+    for (final type in [2, 1, 2, 1]) {
+      audio.itemType = type;
+      expect(audio.isUgc, type == 1);
+      expect(audio.isBlock, type == 1);
+    }
+  });
 
   playbackTest('VOD response waits for foreground and focus, in either order', (
     t,
@@ -276,6 +601,46 @@ void main() {
     await t.pump();
     expect(native.plays, 2);
   });
+
+  playbackTest(
+    'live route stop suppresses late initialization, ticks and stale trace replies',
+    (t) async {
+      final live = _Live()..reply();
+      await live.queryLiveUrl();
+      live
+        ..startService(startDM: false)
+        ..stopService()
+        ..traceReady();
+      expect(live.traceRequests, isEmpty);
+      live
+        ..startService(startDM: false)
+        ..stopService();
+      background();
+      await t.pump(const Duration(minutes: 3));
+      expect(live.traceRequests, [0]);
+      foreground();
+      await t.pump();
+      live
+        ..startService(startDM: false)
+        ..startService(startDM: false)
+        ..replyTrace(0);
+      await t.pump();
+      await t.pump(const Duration(seconds: 2));
+      expect(live.traceRequests, [0, 0]);
+      live.replyTrace(1);
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect(live.traceRequests, [0, 0, 1]);
+      PlPlayerController.setPlayCallBack(
+        ctr.play,
+        playOwner: (tag: 'next', type: null),
+      );
+      live.replyTrace(2);
+      await t.pump(const Duration(minutes: 1));
+      expect(live.traceRequests, [0, 0, 1]);
+      live.stopService();
+    },
+  );
 
   playbackTest(
     'live response, retry and pause respect background and ownership',
