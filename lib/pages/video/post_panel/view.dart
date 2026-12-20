@@ -246,6 +246,24 @@ class _PostPanelState extends State<PostPanel>
   late final PlPlayerController plPlayerController = widget.plPlayerController;
   late final List<PostSegmentModel> list = videoDetailController.postList;
 
+  int _preview = 0;
+  Timer? _previewTimer;
+  StreamSubscription<Duration>? _previewPositions;
+
+  void _stopPreview() {
+    _preview++;
+    _previewTimer?.cancel();
+    _previewPositions?.cancel();
+    _previewTimer = null;
+    _previewPositions = null;
+  }
+
+  @override
+  void dispose() {
+    _stopPreview();
+    super.dispose();
+  }
+
   double get videoDuration => plPlayerController.durationInMilliseconds / 1000;
 
   double currentPos() => plPlayerController.positionInMilliseconds / 1000;
@@ -531,38 +549,41 @@ class _PostPanelState extends State<PostPanel>
                 Future<void> seekTo() => plPlayerController.seekTo(
                   Duration(milliseconds: (item.segment.second * 1000).round()),
                 );
+                _stopPreview();
+                final preview = _preview;
+                var intent = plPlayerController.playbackIntent;
+                bool current() =>
+                    mounted &&
+                    preview == _preview &&
+                    intent == plPlayerController.playbackIntent;
                 if (start <= 0) {
-                  seekTo();
-                  if (!player.state.playing) {
-                    await plPlayerController.play();
-                  }
+                  await seekTo();
+                } else {
+                  await plPlayerController.seekTo(
+                    Duration(milliseconds: max(0, start - 2000)),
+                  );
+                }
+                if (!current()) return;
+                if (!player.state.playing) {
+                  final play = plPlayerController.play();
+                  intent = plPlayerController.playbackIntent;
+                  await play;
+                }
+                if (start <= 0 || !current() || !plPlayerController.wantsPlay) {
                   return;
                 }
-                final seek = max(0, start - 2000);
-                await plPlayerController.seekTo(Duration(milliseconds: seek));
-                if (!player.state.playing) {
-                  await plPlayerController.play();
-                }
-                if (start > seek) {
-                  final posSub = player.stream.position.listen(
-                    null,
-                    cancelOnError: true,
-                  );
-                  final timer = Timer(
-                    const Duration(seconds: 10),
-                    posSub.cancel,
-                  );
-                  final duration = Duration(milliseconds: start);
-                  posSub.onData((pos) {
-                    if (pos >= duration) {
-                      seekTo();
-                      timer.cancel();
-                      posSub.cancel();
-                    }
-                  });
-                } else {
-                  seekTo();
-                }
+                _previewPositions = player.stream.position.listen((pos) {
+                  if (!current()) {
+                    _stopPreview();
+                  } else if (pos.inMilliseconds >= start) {
+                    _stopPreview();
+                    seekTo();
+                  }
+                }, cancelOnError: true);
+                _previewTimer = Timer(
+                  const Duration(seconds: 10),
+                  _stopPreview,
+                );
               }
             },
           ),

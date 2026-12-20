@@ -47,7 +47,16 @@ class VideoCardH extends StatelessWidget {
           CardInkWell(
             onLongPress: onLongPress,
             onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
-            onTap: onTap ?? () => pushVideoH(videoItem),
+            onTap:
+                onTap ??
+                () => pushVideoH(
+                  context,
+                  videoItem,
+                  () => identical(
+                    (context.widget as VideoCardH).videoItem,
+                    videoItem,
+                  ),
+                ),
             child: Padding(
               padding: const .symmetric(
                 horizontal: Style.safeSpace,
@@ -207,7 +216,12 @@ class VideoCardH extends StatelessWidget {
   }
 }
 
-Future<void> pushVideoH(HorizontalVideoModel videoItem) async {
+Future<void> pushVideoH(
+  BuildContext context,
+  HorizontalVideoModel videoItem,
+  bool Function() sameItem,
+) async {
+  if (ModalRoute.isCurrentOf(context) == false) return;
   if (videoItem.isPugv ?? false) {
     PageUtils.viewPugv(seasonId: videoItem.seasonId);
     return;
@@ -233,6 +247,11 @@ Future<void> pushVideoH(HorizontalVideoModel videoItem) async {
           bvid: videoItem.bvid,
         )
         case final res?) {
+      if (!context.mounted ||
+          !sameItem() ||
+          ModalRoute.isCurrentOf(context) == false) {
+        return;
+      }
       cid = res.cid;
       dimension = res.dimension;
     }

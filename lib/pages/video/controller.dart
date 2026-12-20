@@ -640,9 +640,15 @@ class VideoDetailController extends GetxController
     }
     final isPlaying =
         _autoPlay.value && plPlayerController.playerStatus.isPlaying;
-    if (isPlaying) {
-      await plPlayerController.pause();
-    }
+    final pause = isPlaying ? plPlayerController.pause() : null;
+    final intent = plPlayerController.playbackIntent;
+    final originalCid = cid.value;
+    bool current() =>
+        !isClosed &&
+        originalCid == cid.value &&
+        intent == plPlayerController.playbackIntent;
+    await pause;
+    if (!current()) return;
     await Get.key.currentState!.push(
       PublishRoute(
         pageBuilder: (buildContext, animation, secondaryAnimation) {
@@ -653,6 +659,7 @@ class VideoDetailController extends GetxController
             initialValue: savedDanmaku,
             onSave: (danmaku) => savedDanmaku = danmaku,
             onSuccess: (danmakuModel) {
+              if (!current()) return;
               savedDanmaku = null;
               plPlayerController.danmakuController?.addDanmaku(danmakuModel);
             },
@@ -666,7 +673,7 @@ class VideoDetailController extends GetxController
         },
       ),
     );
-    if (isPlaying) {
+    if (isPlaying && current()) {
       plPlayerController.play();
     }
   }

@@ -594,6 +594,19 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
                               final bvid = videoDetailCtr.bvid;
                               final cid = videoDetailCtr.cid.value;
 
+                              final source = videoDetailCtr
+                                  .plPlayerController
+                                  .playbackSource;
+                              bool current() =>
+                                  mounted &&
+                                  !videoDetailCtr.isClosed &&
+                                  videoDetailCtr.cid.value == cid &&
+                                  videoDetailCtr.bvid == bvid &&
+                                  source ==
+                                      videoDetailCtr
+                                          .plPlayerController
+                                          .playbackSource &&
+                                  ModalRoute.isCurrentOf(context) != false;
                               SmartDialog.showLoading();
                               final hasPortVideo =
                                   (await SponsorBlock.getPortVideo(
@@ -603,7 +616,7 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
                                   ytbId;
                               SmartDialog.dismiss();
 
-                              if (!mounted) return;
+                              if (!mounted || !current()) return;
                               final confirmed = await showConfirmDialog(
                                 context: context,
                                 title: const Text('空降助手：搬运视频同步'),
@@ -611,6 +624,7 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
                                   '${hasPortVideo ? "" : "是否将"}该视频${hasPortVideo ? "已" : ""}绑定到此YouTube视频($ytbId)',
                                 ),
                               );
+                              if (!current()) return;
                               if (!hasPortVideo && confirmed) {
                                 final res = await SponsorBlock.postPortVideo(
                                   bvid: bvid,

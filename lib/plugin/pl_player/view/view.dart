@@ -1896,6 +1896,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     );
     final isPlay = ctr.playerStatus.isPlaying;
     if (isPlay) ctr.pause();
+    final intent = ctr.playbackIntent;
 
     WebpPreset preset = WebpPreset.def;
 
@@ -2009,7 +2010,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         } else {
           SmartDialog.showToast('转码出现错误或已取消');
         }
-        if (isPlay) ctr.play();
+        if (isPlay && mounted && ctr.playbackIntent == intent) ctr.play();
       },
     );
   }
