@@ -21,7 +21,6 @@ class _SkeletonState extends State<Skeleton>
   void initState() {
     super.initState();
     _controller = AnimationController.unbounded(vsync: this)
-      ..repeat(min: -0.5, max: 1.5, period: const Duration(milliseconds: 1000))
       ..addListener(_setState);
   }
 
@@ -39,10 +38,20 @@ class _SkeletonState extends State<Skeleton>
   void didChangeDependencies() {
     super.didChangeDependencies();
     color = ColorScheme.of(context).surface.withAlpha(10);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(
+        min: -0.5,
+        max: 1.5,
+        period: const Duration(seconds: 1),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (!_controller.isAnimating) return widget.child;
     final colors = [Colors.transparent, color, color, Colors.transparent];
     return ShaderMask(
       blendMode: BlendMode.srcATop,

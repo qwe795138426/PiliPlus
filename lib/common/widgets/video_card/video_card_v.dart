@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/motion.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
@@ -30,7 +31,8 @@ class VideoCardV extends StatelessWidget {
     this.onRemove,
   });
 
-  Future<void> onPushDetail() async {
+  Future<void> onPushDetail(BuildContext context) async {
+    if (ModalRoute.isCurrentOf(context) == false) return;
     switch (videoItem.goto) {
       case 'bangumi':
         PageUtils.viewPgc(epId: videoItem.param!);
@@ -50,6 +52,14 @@ class VideoCardV extends StatelessWidget {
               case final res?) {
             cid = res.cid;
             dimension = res.dimension;
+            if (!context.mounted ||
+                !identical(
+                  (context.widget as VideoCardV).videoItem,
+                  videoItem,
+                ) ||
+                ModalRoute.isCurrentOf(context) == false) {
+              return;
+            }
           }
         }
         if (cid != null) {
@@ -90,43 +100,38 @@ class VideoCardV extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Card(
-          child: InkWell(
-            onTap: onPushDetail,
+          child: CardInkWell(
+            onTap: () => onPushDetail(context),
             onLongPress: onLongPress,
             onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
             borderRadius: const .all(.circular(12)),
             child: Column(
               crossAxisAlignment: .start,
               children: [
-                AspectRatio(
-                  aspectRatio: Style.aspectRatio,
-                  child: LayoutBuilder(
-                    builder: (context, boxConstraints) {
-                      double maxWidth = boxConstraints.maxWidth;
-                      double maxHeight = boxConstraints.maxHeight;
-                      return Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          NetworkImgLayer(
-                            src: videoItem.cover,
-                            width: maxWidth,
-                            height: maxHeight,
-                            borderRadius: const .vertical(top: .circular(12)),
-                          ),
-                          if (videoItem.duration > 0)
-                            PBadge(
-                              bottom: 6,
-                              right: 7,
-                              size: .small,
-                              type: .gray,
-                              text: DurationUtils.formatDuration(
-                                videoItem.duration,
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    AspectRatio(
+                      aspectRatio: Style.aspectRatio,
+                      child: NetworkImgLayer.adaptive(
+                        src: videoItem.cover,
+                        videoCover: true,
+                        fadeInDuration: .zero,
+                        fadeOutDuration: .zero,
+                        borderRadius: const .vertical(top: .circular(12)),
+                      ),
+                    ),
+                    if (videoItem.duration > 0)
+                      PBadge(
+                        bottom: 6,
+                        right: 7,
+                        size: .small,
+                        type: .gray,
+                        text: DurationUtils.formatDuration(
+                          videoItem.duration,
+                        ),
+                      ),
+                  ],
                 ),
                 content(context),
               ],
@@ -162,7 +167,10 @@ class VideoCardV extends StatelessWidget {
                 videoItem.title,
                 maxLines: 2,
                 overflow: .ellipsis,
-                style: const TextStyle(height: 1.38),
+                style: const TextStyle(
+                  height: 1.38,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
             videoStat(theme),
@@ -240,18 +248,19 @@ class VideoCardV extends StatelessWidget {
           ),
         ],
         if (videoItem is RcmdVideoItemModel) ...[
-          const Spacer(),
-          Text.rich(
-            maxLines: 1,
-            TextSpan(
-              style: TextStyle(
-                fontSize: theme.textTheme.labelSmall!.fontSize,
-                color: theme.colorScheme.outline.withValues(alpha: 0.8),
-              ),
-              text: DateFormatUtils.dateFormat(
+          Expanded(
+            child: Text(
+              DateFormatUtils.dateFormat(
                 videoItem.pubdate,
                 short: shortFormat,
                 long: longFormat,
+              ),
+              maxLines: 1,
+              textAlign: .end,
+              overflow: .ellipsis,
+              style: TextStyle(
+                fontSize: theme.textTheme.labelSmall!.fontSize,
+                color: theme.colorScheme.outline.withValues(alpha: 0.8),
               ),
             ),
           ),

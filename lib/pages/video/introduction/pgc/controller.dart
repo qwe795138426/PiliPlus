@@ -52,6 +52,9 @@ class PgcIntroController extends CommonIntroController {
   late PgcInfoModel pgcItem;
   late PgcEpisodeType episodeType;
 
+  @override
+  bool get hasEpisodes => episodes.length > 1;
+
   ScrollController? seasonController;
 
   @override
@@ -87,7 +90,8 @@ class PgcIntroController extends CommonIntroController {
 
     super.onInit();
 
-    seasonIndex = pgcItem.seasons?.indexWhere((e) => e.seasonId == seasonId) ?? 0;
+    seasonIndex =
+        pgcItem.seasons?.indexWhere((e) => e.seasonId == seasonId) ?? 0;
     _updateEpisodeIndex(cid.value);
 
     _onGetPgcInfo();
@@ -274,18 +278,17 @@ class PgcIntroController extends CommonIntroController {
     BaseEpisodeItem episode, {
     PgcEpisodeType? episodeType,
   }) async {
+    final current = videoDetailCtr.beginEpisodeChange();
     try {
-      if (episodeType != null) {
-        this.episodeType = episodeType;
-      }
       final int epId = episode.epId ?? episode.id!;
       final String bvid = episode.bvid ?? this.bvid;
       final int aid = episode.aid ?? IdUtils.bv2av(bvid);
       final int? cid =
           episode.cid ?? await SearchHttp.ab2c(aid: aid, bvid: bvid);
-      if (cid == null) {
+      if (cid == null || !current()) {
         return false;
       }
+      if (episodeType != null) this.episodeType = episodeType;
       final String? cover = episode.cover;
 
       // 重新获取视频资源
@@ -309,9 +312,7 @@ class PgcIntroController extends CommonIntroController {
       // 重新请求评论
       if (videoDetailCtr.showReply) {
         try {
-          if (_replyCtr.loadingState.value is! Loading) {
-            _replyCtr.onReload();
-          }
+          _replyCtr.onSubjectChanged();
         } catch (_) {}
       }
 

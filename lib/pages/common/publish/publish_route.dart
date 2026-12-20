@@ -8,9 +8,11 @@ class PublishRoute<T> extends PopupRoute<T> {
     this.barrierLabel,
     this.barrierColor = const Color(0x80000000),
     Duration? transitionDuration,
+    Duration? reverseTransitionDuration,
     this._transitionBuilder,
     super.settings,
-  }) : transitionDuration =
+  }) : _reverseDuration = reverseTransitionDuration,
+       transitionDuration =
            transitionDuration ??
            (PlatformUtils.isDesktop
                ? const Duration(milliseconds: 400)
@@ -29,6 +31,12 @@ class PublishRoute<T> extends PopupRoute<T> {
 
   @override
   final Duration transitionDuration;
+
+  final Duration? _reverseDuration;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      _reverseDuration ?? transitionDuration;
 
   final RouteTransitionsBuilder? _transitionBuilder;
 

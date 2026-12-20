@@ -44,6 +44,7 @@ abstract final class IOSPipHelper {
             PlPlayerController.pauseIfExists();
           }
         }
+        PlPlayerController.instance?.syncPlaybackPermission();
       case 'setPlaying':
         if (call.arguments as bool) {
           PlPlayerController.playIfExists();

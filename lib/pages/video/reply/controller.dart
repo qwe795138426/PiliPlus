@@ -52,13 +52,21 @@ class VideoReplyController extends ReplyController<MainListReply>
   @override
   dynamic get sourceId => IdUtils.av2bv(videoCtr.aid);
 
+  void onSubjectChanged() {
+    rootRpId = targetRootRpId = null;
+    if (isLoading || loadingState.value is! Loading) onReload();
+  }
+
   @override
   void onAnimRootReply(ReplyInfo rootReply) {
     if (args[secondRpIdKey] case final int secondRpId) {
       clearTargetRootRpId();
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => replyReply(rootReply, secondRpId),
-      );
+      final generation = listGeneration;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!isClosed && generation == listGeneration) {
+          replyReply(rootReply, secondRpId);
+        }
+      });
     } else {
       super.onAnimRootReply(rootReply);
     }

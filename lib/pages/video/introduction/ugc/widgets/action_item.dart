@@ -1,4 +1,5 @@
-import 'package:PiliPlus/common/widgets/custom_arc.dart';
+import 'package:PiliPlus/common/motion.dart';
+import 'package:PiliPlus/pages/video/introduction/ugc/widgets/triple_widget.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,7 +13,7 @@ class ActionItem extends StatelessWidget {
     this.onLongPress,
     this.text,
     this.selectStatus = false,
-    required this.semanticsLabel,
+    this.semanticsLabel,
     this.expand = true,
     this.animation,
     this.onStartTriple,
@@ -26,7 +27,7 @@ class ActionItem extends StatelessWidget {
   final VoidCallback? onLongPress;
   final String? text;
   final bool selectStatus;
-  final String semanticsLabel;
+  final String? semanticsLabel;
   final bool expand;
   final Animation<double>? animation;
   final VoidCallback? onStartTriple;
@@ -48,17 +49,12 @@ class ActionItem extends StatelessWidget {
     );
 
     if (animation != null) {
-      child = Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          AnimatedBuilder(
-            animation: animation!,
-            builder: (context, child) =>
-                Arc(size: 28, color: primary, progress: -animation!.value),
-          ),
-          child,
-        ],
+      child = TripleWidget(
+        size: 28,
+        color: primary,
+        strokeWidth: 1.6,
+        animation: animation!,
+        child: child,
       );
     } else {
       child = SizedBox.square(dimension: 28, child: child);
@@ -88,25 +84,14 @@ class ActionItem extends StatelessWidget {
   }
 
   Widget _buildText(ThemeData theme) {
-    final hasText = text != null;
-    final child = Text(
-      hasText ? text! : '-',
-      key: hasText ? ValueKey(text!) : null,
-      style: TextStyle(
-        color: selectStatus
-            ? theme.colorScheme.primary
-            : theme.colorScheme.outline,
-        fontSize: theme.textTheme.labelSmall!.fontSize,
-      ),
+    final style = TextStyle(
+      color: selectStatus
+          ? theme.colorScheme.primary
+          : theme.colorScheme.outline,
+      fontSize: theme.textTheme.labelSmall!.fontSize,
     );
-    if (hasText) {
-      return AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        transitionBuilder: (child, animation) =>
-            ScaleTransition(scale: animation, child: child),
-        child: child,
-      );
-    }
-    return child;
+    return text == null
+        ? Text('-', style: style)
+        : MotionCount(text!, style: style);
   }
 }

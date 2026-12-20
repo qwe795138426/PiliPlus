@@ -20,11 +20,36 @@ abstract class CommonListController<R, T> extends CommonController<R, T> {
 
   void checkIsEnd(int length) {}
 
+  int _listGeneration = 0;
+  int get listGeneration => _listGeneration;
+
+  // Only controllers replacing their data source opt into superseding a load.
+  void invalidateListRequest() {
+    _listGeneration++;
+    isLoading = false;
+  }
+
   @override
   Future<void> queryData([bool isRefresh = true]) async {
     if (isLoading || (!isRefresh && isEnd)) return;
+    final generation = _listGeneration;
     isLoading = true;
+    try {
+      await _loadPage(isRefresh, generation);
+    } catch (_) {
+      if (generation != _listGeneration) return;
+      const message = '加载失败，请重试';
+      if (!isClosed && isRefresh && !handleError(message)) {
+        loadingState.value = const Error(message);
+      }
+    } finally {
+      if (generation == _listGeneration) isLoading = false;
+    }
+  }
+
+  Future<void> _loadPage(bool isRefresh, int generation) async {
     final LoadingState<R> res = await customGetData();
+    if (isClosed || generation != _listGeneration) return;
     if (res case Success(:final response)) {
       if (!customHandleResponse(isRefresh, res)) {
         final dataList = getDataList(response);
@@ -35,7 +60,6 @@ abstract class CommonListController<R, T> extends CommonController<R, T> {
           } else if (hasFooter) {
             loadingState.refresh();
           }
-          isLoading = false;
           return;
         }
         handleListResponse(dataList);
@@ -54,7 +78,6 @@ abstract class CommonListController<R, T> extends CommonController<R, T> {
         loadingState.value = res as Error;
       }
     }
-    isLoading = false;
   }
 
   @override

@@ -18,6 +18,7 @@ mixin BaseReplyFoldMixin<R> on ReplyController<R> {
 
   Future<void> loadFoldList({bool toast = true}) async {
     if (isLoading) return;
+    final generation = listGeneration;
     isLoading = true;
     try {
       final res = await ReplyGrpc.foldList(
@@ -25,10 +26,11 @@ mixin BaseReplyFoldMixin<R> on ReplyController<R> {
         type: replyType,
         pagination: foldCard!.foldPagination,
       );
-      if (isClosed) return;
+      if (isClosed || generation != listGeneration) return;
       if (res case Success(:final response)) {
         foldCard = null;
         count.value += response.replies.length;
+        handleListResponse(response.replies);
         loadingState
           ..value.data!.addAll(response.replies)
           ..refresh();
@@ -39,10 +41,11 @@ mixin BaseReplyFoldMixin<R> on ReplyController<R> {
         res.toast();
       }
     } catch (e) {
+      if (isClosed || generation != listGeneration) return;
       if (kDebugMode) rethrow;
       SmartDialog.showToast(e.toString());
     } finally {
-      isLoading = false;
+      if (generation == listGeneration) isLoading = false;
     }
   }
 
