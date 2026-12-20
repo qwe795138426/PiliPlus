@@ -782,7 +782,6 @@ class DownloadService extends GetxService {
 
       final mediaJsonFile = File(path.join(videoDir.path, _indexFile));
       await Future.wait([
-        mediaJsonFile.writeAsString(jsonEncode(mediaFileInfo.toJson())),
         _downloadCover(entry: entry),
         if (cachePlayInfo) updatePlayInfo(entry),
       ]);
@@ -806,7 +805,7 @@ class DownloadService extends GetxService {
             } else if (video.status == DownloadStatus.completed) {
               entry.downloadedBytes = entry.totalBytes = video.savedBytes!;
               if (audio == null || audio.status == DownloadStatus.completed) {
-                await _completeDownload();
+                await _completeDownload(mediaJsonFile, mediaFileInfo);
               } else if (audio.status == DownloadStatus.downloading) {
                 _updateCurStatus(DownloadStatus.audioDownloading);
               }
@@ -831,6 +830,14 @@ class DownloadService extends GetxService {
         case Type1 mediaFileInfo:
           final first = mediaFileInfo.segmentList.first;
           _downloadManager = video = createManager(
+            representation: jsonEncode([
+              entry.cid,
+              mediaFileInfo.quality,
+              mediaFileInfo.videoCodecId,
+              first.bytes,
+              first.md5,
+              Uri.parse(first.url).path,
+            ]),
             url: first.url,
             path: path.join(videoDir.path, PathUtils.videoNameType1),
             onReceiveProgress: receive,
@@ -847,7 +854,8 @@ class DownloadService extends GetxService {
             ..height = first.height;
           await _updateBiliDownloadEntryJson(entry);
           _downloadManager = video = createManager(
-            url: mediaFileInfo.video.first.baseUrl,
+            representation: first.resumeKey(entry.cid),
+            url: first.baseUrl,
             path: path.join(videoDir.path, PathUtils.videoNameType2),
             onReceiveProgress: receive,
             onDone: done,
@@ -855,6 +863,7 @@ class DownloadService extends GetxService {
           final audio = mediaFileInfo.audio;
           if (audio != null && audio.isNotEmpty) {
             _audioDownloadManager = createManager(
+              representation: audio.first.resumeKey(entry.cid),
               url: audio.first.baseUrl,
               path: path.join(videoDir.path, PathUtils.audioNameType2),
               onReceiveProgress: null,
@@ -882,24 +891,32 @@ class DownloadService extends GetxService {
 
   @protected
   DownloadManager createManager({
+    required String representation,
     required String url,
     required String path,
     required void Function(int, int)? onReceiveProgress,
     required void Function([Object? error]) onDone,
   }) => DownloadManager(
+    representation: representation,
     url: url,
     path: path,
     onReceiveProgress: onReceiveProgress,
     onDone: onDone,
   );
 
-  Future<void> _completeDownload() async {
+  Future<void> _completeDownload(
+    File index,
+    BiliDownloadMediaInfo media,
+  ) async {
     final entry = curDownload.value;
     if (entry == null || entry.isCompleted) return;
     entry
       ..downloadedBytes = entry.totalBytes
       ..isCompleted = true;
     try {
+      final pending = File('${index.path}.pending');
+      await pending.writeAsString(jsonEncode(media.toJson()), flush: true);
+      await pending.rename(index.path);
       await _updateBiliDownloadEntryJson(entry);
     } on FileSystemException {
       entry.isCompleted = false;
@@ -1010,4 +1027,19 @@ extension SetNotifierExt on SetNotifier {
       i();
     }
   }
+}
+
+extension on Type2File {
+  String resumeKey(int cid) => jsonEncode([
+    cid,
+    id,
+    codecid,
+    bandwidth,
+    frameRate,
+    width,
+    height,
+    size,
+    md5,
+    Uri.parse(baseUrl).path,
+  ]);
 }

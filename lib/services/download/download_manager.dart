@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' show Random;
 
@@ -10,6 +11,8 @@ import 'package:dio/dio.dart';
 class DownloadManager {
   final String url;
   final String path;
+  // Per-track identity, independent of short-lived CDN signatures.
+  final String? representation;
   final void Function(int, int)? onReceiveProgress;
   final void Function([Object? error]) onDone;
   final Dio _client;
@@ -27,6 +30,7 @@ class DownloadManager {
     required this.path,
     required this.onReceiveProgress,
     required this.onDone,
+    this.representation,
     Dio? client,
   }) : _client = client ?? Request.http11Dio {
     task = _start();
@@ -41,8 +45,17 @@ class DownloadManager {
       if (_status == DownloadStatus.downloading) {
         _status = DownloadStatus.failDownload;
       }
+      try {
+        _savedBytes = await File(path).length();
+      } on FileSystemException {
+        // Keep the last known progress if the storage was removed.
+      }
       onDone(error);
       return;
+    } finally {
+      // Dio wraps the response stream; cancelling its listener alone does not
+      // cancel the adapter subscription on early exits (including valid 416).
+      _cancelToken.cancel();
     }
     onDone();
   }
@@ -61,11 +74,34 @@ class DownloadManager {
       received = 0;
     }
     _savedBytes = received;
+    final manifest = File('$path.resume');
+    String? ifRange;
+    bool resume = representation == null || received == 0;
+    if (!resume) {
+      try {
+        final previous = jsonDecode(await manifest.readAsString());
+        if (previous case {
+          'track': final String track,
+          'etag': final String? tag,
+        }) {
+          resume = track == representation;
+          if (resume) ifRange = tag;
+        }
+      } on FileSystemException {
+        // No trustworthy track identity for a legacy partial: replace safely.
+      } on FormatException {
+        // A partial manifest must never authorize appending.
+      }
+    }
     _checkCancelled();
     final response = await _client.get<ResponseBody>(
       url.http2https,
       options: Options(
-        headers: {'range': 'bytes=$received-'},
+        headers: {
+          'accept-encoding': 'identity',
+          if (resume) 'range': 'bytes=$received-',
+          'if-range': ?ifRange,
+        },
         responseType: ResponseType.stream,
         validateStatus: (status) =>
             status == 200 || status == 206 || status == 416,
@@ -73,6 +109,17 @@ class DownloadManager {
       cancelToken: _cancelToken,
     );
     final data = response.data!;
+    final encoding = response.headers.value('content-encoding');
+    final tag = response.headers.value('etag');
+    final strongTag = tag != null && RegExp(r'^"[^"\r\n]*"$').hasMatch(tag)
+        ? tag
+        : null;
+    if ((encoding != null && encoding.trim().toLowerCase() != 'identity') ||
+        (response.statusCode != 200 &&
+            (!resume || (ifRange != null && tag != null && tag != ifRange)))) {
+      await data.stream.listen(null).cancel();
+      throw const FormatException('Unexpected download representation');
+    }
     final range = response.headers.value('content-range') ?? '';
     if (response.statusCode == 416) {
       await data.stream.listen(null).cancel();
@@ -112,6 +159,13 @@ class DownloadManager {
       await data.stream.listen(null).cancel();
       _checkCancelled();
     }
+    Future<void> saveIdentity() => manifest.writeAsString(
+      jsonEncode({
+        'track': representation,
+        'etag': strongTag ?? (replace ? null : ifRange),
+      }),
+      flush: true,
+    );
     File? staging;
     try {
       final stream = _stream = StreamIterator<List<int>>(data.stream);
@@ -131,6 +185,7 @@ class DownloadManager {
               staging = await File('$path.$suffix.part')
                   .create(exclusive: true);
             }
+            if (!replace && representation != null) await saveIdentity();
             output = await (staging ?? file).open(
               mode: received == 0
                   ? FileMode.writeOnly
@@ -164,14 +219,25 @@ class DownloadManager {
         if (await staging.length() != total) {
           throw const FormatException('Incomplete replacement file');
         }
+        // Invalidate before changing the bytes. A crash between the two
+        // commits forces a full request rather than trusting stale metadata.
+        _checkCancelled();
+        if (representation != null && manifest.existsSync()) {
+          manifest.deleteSync();
+        }
         // Commit in one turn, on the same filesystem. Never unlink the old file.
         _checkCancelled();
         staging.renameSync(path);
         staging = null;
         _savedBytes = received;
+        if (representation != null) await saveIdentity();
       }
     } finally {
-      if (staging != null) await staging.delete();
+      try {
+        await staging?.delete();
+      } on FileSystemException {
+        // Do not hide the original write/rename error.
+      }
     }
   }
 

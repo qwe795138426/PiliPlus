@@ -62,6 +62,8 @@ abstract final class DownloadHttp {
         final videoUrl = VideoUtils.getCdnUrl(videoDash.playUrls);
 
         entry
+          ..mediaType = 2
+          ..hasDashAudio = false
           ..typeTag = targetQuality.toString()
           ..videoQuality = targetQuality
           ..preferedVideoQuality = targetQuality
@@ -140,6 +142,7 @@ abstract final class DownloadHttp {
             formatItem?.quality ?? VideoQuality.clear480.code;
 
         entry
+          ..hasDashAudio = false
           ..mediaType = 1
           ..typeTag = targetVideoQa.toString()
           ..videoQuality = targetVideoQa

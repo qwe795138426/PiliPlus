@@ -33,6 +33,7 @@ class _Response {
     required String path,
     required String url,
     int? length = 4,
+    String? representation,
     void Function(int, int)? onReceiveProgress,
     void Function([Object? error])? onDone,
   }) {
@@ -56,6 +57,7 @@ class _Response {
       ),
     );
     return manager = DownloadManager(
+      representation: representation,
       client: dio,
       path: path,
       url: url,
@@ -77,7 +79,8 @@ class _Response {
 }
 
 final class _Faults extends IOOverrides {
-  _Faults(this.shortWrite);
+  _Faults(this.shortWrite, [this.stage]);
+  final String? stage;
   final bool shortWrite;
   bool closed = false;
 
@@ -107,7 +110,16 @@ class _FaultFile extends Fake implements File {
   Future<int> length() => file.length();
 
   @override
-  Future<FileSystemEntity> delete({bool recursive = false}) => file.delete();
+  File renameSync(String newPath) {
+    if (faults.stage == 'rename') throw const FileSystemException('rename');
+    return file.renameSync(newPath);
+  }
+
+  @override
+  Future<FileSystemEntity> delete({bool recursive = false}) {
+    if (faults.stage == 'cleanup') throw const FileSystemException('cleanup');
+    return file.delete();
+  }
 }
 
 class _FaultHandle extends Fake implements RandomAccessFile {
@@ -121,18 +133,25 @@ class _FaultHandle extends Fake implements RandomAccessFile {
     int start = 0,
     int? end,
   ]) async {
+    if (faults.stage != null && faults.stage != 'cleanup') {
+      return handle.writeFrom(buffer, start, end);
+    }
     await handle.writeFrom(buffer, 0, 1);
     if (!faults.shortWrite) throw const FileSystemException('disk full');
     return this;
   }
 
   @override
-  Future<RandomAccessFile> flush() => handle.flush();
+  Future<RandomAccessFile> flush() {
+    if (faults.stage == 'flush') throw const FileSystemException('flush');
+    return handle.flush();
+  }
 
   @override
   Future<void> close() async {
     await handle.close();
     faults.closed = true;
+    if (faults.stage == 'close') throw const FileSystemException('close');
   }
 }
 
@@ -141,6 +160,9 @@ class _Service extends DownloadService {
     cachePlayInfo = false;
   }
 
+  int codec = 1;
+  int audioId = 1;
+  String signature = 'first';
   final starts = <int>[];
   final tracks = <_Response>[];
   final secondPair = Completer<void>();
@@ -180,10 +202,10 @@ class _Service extends DownloadService {
   ) async {
     starts.add(entry.cid);
     Type2File track(String name) => Type2File(
-      id: 1,
-      baseUrl: 'https://example.invalid/${entry.cid}/$name',
+      id: name == 'audio' ? audioId : 1,
+      baseUrl: 'https://example.invalid/${entry.cid}/$name?sig=$signature',
       bandwidth: 1,
-      codecid: 1,
+      codecid: name == 'video' ? codec : 1,
       size: 4,
       md5: '',
       noRexcode: false,
@@ -193,6 +215,7 @@ class _Service extends DownloadService {
 
   @override
   DownloadManager createManager({
+    required String representation,
     required String url,
     required String path,
     required void Function(int, int)? onReceiveProgress,
@@ -202,6 +225,7 @@ class _Service extends DownloadService {
     tracks.add(response);
     if (tracks.length == 4) secondPair.complete();
     return response.start(
+      representation: representation,
       path: path,
       url: url,
       onReceiveProgress: onReceiveProgress,
@@ -282,6 +306,32 @@ void main() {
     }
   });
 
+  for (final stage in ['flush', 'close', 'rename', 'cleanup']) {
+    test(
+      'failed $stage preserves original bytes and reports primary failure',
+      () async {
+        final faults = _Faults(false, stage);
+        final response = _Response();
+        IOOverrides.runWithIOOverrides(
+          () => response.start(path: file.path, url: url),
+          faults,
+        );
+        await response.finish([7, 8, 9, 10]);
+        expect(faults.closed, isTrue);
+        expect(
+          (response.results.single as FileSystemException).message,
+          stage == 'cleanup' ? 'disk full' : stage,
+        );
+        expect(response.manager.status, DownloadStatus.failDownload);
+        expect(file.readAsBytesSync(), [1, 2]);
+        expect(
+          root.listSync().where((f) => f.path.endsWith('.part')),
+          hasLength(stage == 'cleanup' ? 1 : 0),
+        );
+      },
+    );
+  }
+
   for (final shortWrite in [false, true]) {
     test(
       'partial disk ${shortWrite ? 'short write' : 'exception'} closes and cleans up',
@@ -322,6 +372,36 @@ void main() {
       isEmpty,
     );
   }
+
+  test('service keys track codec and audio separately, not CDN signatures; failed retries retain index', () async {
+    final service = _Service();
+    final entry = service.enqueue(1);
+    final index = File('${entry.entryDirPath}/80/index.json')
+      ..writeAsStringSync('previous');
+    Future<(String?, String?)> attempt() async {
+      await service.queueDownload(entry);
+      final tracks = service.tracks.reversed.take(2).toList();
+      await Future.wait(tracks.map((e) => e.listening.future));
+      await service.cancelDownload(isDelete: false, downloadNext: false);
+      expect(index.readAsStringSync(), 'previous');
+      return (
+        tracks.last.manager.representation,
+        tracks.first.manager.representation,
+      );
+    }
+
+    final original = await attempt();
+    service.signature = 'renewed';
+    expect(await attempt(), original);
+    service.codec = 2;
+    final codec = await attempt();
+    expect(codec.$1, isNot(original.$1));
+    expect(codec.$2, original.$2);
+    service.audioId = 2;
+    final audio = await attempt();
+    expect(audio.$1, codec.$1);
+    expect(audio.$2, isNot(codec.$2));
+  });
 
   test('pause drains both tracks; callbacks from the same entry cannot affect retry', () async {
     final service = _Service();
