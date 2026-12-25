@@ -48,7 +48,6 @@ void main() {
         refresh: 'fixture-main-refresh',
         buvid: 'fixture-main-device',
       );
-      Accounts.accountMode[AccountType.main.index] = main;
       final clipboard = <Object?>[];
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -68,6 +67,28 @@ void main() {
 
       Request();
       final dio = Request.dio;
+      // Initializing the default account also requests an anonymous device ID.
+      dio.interceptors.insert(
+        0,
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            if (options.path == '/x/frontend/finger/spi') {
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  data: {
+                    'code': 0,
+                    'data': {'b_3': 'fixture-b3', 'b_4': 'fixture-b4'},
+                  },
+                ),
+              );
+            } else {
+              handler.next(options);
+            }
+          },
+        ),
+      );
+      Accounts.accountMode[AccountType.main.index] = main;
       dio.interceptors.whereType<DebugLogInterceptor>().single.logPrint =
           messages.add;
       dio.interceptors.add(AccountManager());
