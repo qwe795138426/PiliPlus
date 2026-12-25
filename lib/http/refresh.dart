@@ -1,11 +1,10 @@
 import 'package:PiliPlus/http/api.dart';
+import 'package:PiliPlus/http/debug_log_interceptor.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/app_sign.dart';
-import 'package:PiliPlus/utils/utils.dart';
 import 'package:dio/dio.dart' show Options;
-import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 
 abstract final class RefreshHttp {
   static Future<LoadingState<Map>> oauthInfo(LoginAccount account) async {
@@ -16,13 +15,8 @@ abstract final class RefreshHttp {
     final res = await Request().get(
       Api.oauthInfo,
       queryParameters: params,
-      options: Options(extra: {'account': account}),
+      options: Options(extra: {'account': account, privateRequest: true}),
     );
-    if (kDebugMode) {
-      final json = Utils.jsonEncoder.convert(res.data);
-      await Utils.copyText(json, needToast: false);
-      debugPrint('oauthInfo:\n$json');
-    }
     if (res.data['code'] == 0) {
       final Map map = res.data['data'];
       return Success(map);
@@ -40,13 +34,8 @@ abstract final class RefreshHttp {
     final res = await Request().post(
       Api.refreshToken,
       queryParameters: params,
-      options: Options(extra: {'account': account}),
+      options: Options(extra: {'account': account, privateRequest: true}),
     );
-    if (kDebugMode) {
-      final json = Utils.jsonEncoder.convert(res.data);
-      await Utils.copyText(json, needToast: false);
-      debugPrint('refreshToken:\n$json');
-    }
     if (res.data['code'] == 0) {
       final Map map = res.data['data'];
       return Success(map);
@@ -69,12 +58,8 @@ abstract final class RefreshHttp {
     final res = await Request().post(
       Api.confirmRefresh,
       queryParameters: params,
+      options: Options(extra: {'account': account, privateRequest: true}),
     );
-    if (kDebugMode) {
-      final json = Utils.jsonEncoder.convert(res.data);
-      await Utils.copyText(json, needToast: false);
-      debugPrint('confirmRefresh:\n$json');
-    }
     if (res.data['code'] == 0) {
       return const Success(null);
     } else {

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/constants.dart';
+import 'package:PiliPlus/http/debug_log_interceptor.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
@@ -158,6 +159,7 @@ class AccountManager extends Interceptor {
   }
 
   static void toast(DioException err) {
+    if (err.requestOptions.extra[privateRequest] == true) return;
     const skipShow = [
       'heartbeat',
       'history/report',
@@ -259,6 +261,7 @@ class AccountManager extends Interceptor {
       case .transformTimeout:
         return '转换响应数据超时！';
       case .unknown:
+        if (error.requestOptions.extra[privateRequest] == true) return '网络异常';
         String desc;
         try {
           desc = PlatformUtils.isMobile
