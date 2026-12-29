@@ -12,12 +12,10 @@ import zipfile
 from deps import check, digest
 
 PLANS = {
-    'ci/piliplus-android-flow65': ('e2c1e5a0b2fd9d4ae9779a33727bcbfd529b45e6fced5b09151b3606865803c5', {
+    'ci/piliplus-android-combined72': ('54df3e57285540eeb6a1a4c4e99ec5e7aa60c3143e45291596657c00ea73d571', {
         'visual_5681/search_dense': 5, 'visual_5681/search_flow': 17,
         'visual_5681/recommend_flow': 5, 'pages/rcmd/navigation_scroll': 16,
         'visual_5681/discovery': 17, 'visual_5681/library': 5,
-    }),
-    'ci/piliplus-android-reading7': ('3aa81b2a9bb5004cb73fbbc7b6a102a54e0fa8cae8089fd83c23573346339191', {
         'visual_5681/reply_narrow': 7,
     }),
 }
@@ -49,6 +47,12 @@ def inputs(expected):
     paths = set(output('git', 'ls-files', '-z').rstrip('\0').split('\0'))
     check(fingerprint(paths) == expected, 'lane input mismatch')
     check(not Path('android/key.properties').exists(), 'unexpected signing config')
+    fixture = Path('test/visual_5681/reply_narrow_test.dart').read_text()
+    source = Path('lib/pages/video/reply_reply/view.dart').read_text()
+    for name in ('buildPage', 'sort header'):
+        code = fixture.split(f'// BEGIN extracted production {name}\n', 1)[1]
+        code, end, _ = code.partition(f'// END extracted production {name}')
+        check(end and code.strip() and code in source, f'reply fixture drift: {name}')
     print('Verified', len(paths) - len(CI_FILES), 'inputs:', expected)
 
 
@@ -93,6 +97,9 @@ def tests(plan):
     COUNTS.parent.mkdir(parents=True, exist_ok=True)
     COUNTS.write_text(json.dumps(counts, indent=2) + '\n')
     check(counts == plan, 'incomplete test set; no build')
+    images = list(COUNTS.parent.glob('*.png'))
+    check(len(images) == 64 and sum(p.name.startswith('reply-narrow-') for p in images) == 7,
+          'expected 57 flow and 7 reply captures')
     print('Passed:', sum(counts.values()), counts)
 
 
