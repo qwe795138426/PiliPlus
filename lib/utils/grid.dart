@@ -7,7 +7,17 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 mixin GridMixin {
-  late final gridDelegate = Grid.videoCardHDelegate();
+  BuildContext get context;
+  SliverGridDelegateWithMaxCrossAxisExtent? _delegate;
+
+  // Keep the layout cache (also used for jump-to-item), but invalidate when
+  // changing the reading scale. Skeletons and loaded rows share this delegate.
+  SliverGridDelegateWithMaxCrossAxisExtent get gridDelegate {
+    final extent = Grid.videoCardHeight(context);
+    final cached = _delegate;
+    if (cached != null && cached.mainAxisExtent == extent) return cached;
+    return _delegate = Grid.videoCardHDelegate(mainAxisExtent: extent);
+  }
 
   Widget get gridSkeleton => SliverGrid(
     gridDelegate: gridDelegate,
@@ -21,10 +31,27 @@ mixin GridMixin {
 abstract final class Grid {
   static final double smallCardWidth = Pref.smallCardWidth;
 
+  /// Reserve extra room for text, not the cover or tap-target padding.
+  /// [textHeight] is the sum of unscaled line boxes included in [base].
+  static double scaledExtent(
+    BuildContext context, {
+    required double base,
+    required double textHeight,
+    double fontSize = 14,
+  }) {
+    assert(fontSize > 0 && textHeight >= 0);
+    final scale = MediaQuery.textScalerOf(context).scale(fontSize) / fontSize;
+    return base + textHeight * max(0.0, scale - 1);
+  }
+
+  static double videoCardHeight(BuildContext context) =>
+      scaledExtent(context, base: 110, textHeight: 72);
+
   static SliverGridDelegateWithMaxCrossAxisExtent videoCardHDelegate({
     double mainAxisExtent = 110,
   }) => SliverGridDelegateWithMaxCrossAxisExtent(
-    mainAxisSpacing: 2,
+    mainAxisSpacing: 8,
+    crossAxisSpacing: 8,
     mainAxisExtent: mainAxisExtent,
     maxCrossAxisExtent: Grid.smallCardWidth * 2,
   );

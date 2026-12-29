@@ -15,7 +15,21 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class RcmdPage extends StatefulWidget {
-  const RcmdPage({super.key});
+  const RcmdPage({super.key, this.navigationToken});
+
+  final Object? Function()? navigationToken;
+
+  static SliverGridDelegateWithExtentAndRatio grid(
+    BuildContext context,
+  ) => SliverGridDelegateWithExtentAndRatio(
+    mainAxisSpacing: 6,
+    crossAxisSpacing: 6,
+    maxCrossAxisExtent: Pref.recommendCardWidth,
+    childAspectRatio: Style.aspectRatio,
+    // The cover keeps its preferred ratio; this reserve belongs to the title,
+    // stats and owner rows and grows only when the user enlarges text.
+    mainAxisExtent: Grid.scaledExtent(context, base: 90, textHeight: 80),
+  );
 
   @override
   State<RcmdPage> createState() => _RcmdPageState();
@@ -34,7 +48,7 @@ class _RcmdPageState extends State<RcmdPage>
     final colorScheme = ColorScheme.of(context);
     final child = Container(
       clipBehavior: .hardEdge,
-      margin: const .symmetric(horizontal: Style.safeSpace),
+      margin: const EdgeInsets.symmetric(horizontal: Style.cardSpace),
       decoration: const BoxDecoration(borderRadius: Style.mdRadius),
       child: refreshIndicator(
         key: controller.refreshKey,
@@ -74,13 +88,8 @@ class _RcmdPageState extends State<RcmdPage>
     return child;
   }
 
-  late final gridDelegate = SliverGridDelegateWithExtentAndRatio(
-    mainAxisSpacing: Style.cardSpace,
-    crossAxisSpacing: Style.cardSpace,
-    maxCrossAxisExtent: Pref.recommendCardWidth,
-    childAspectRatio: Style.aspectRatio,
-    mainAxisExtent: MediaQuery.textScalerOf(context).scale(90),
-  );
+  SliverGridDelegateWithExtentAndRatio get gridDelegate =>
+      RcmdPage.grid(context);
 
   Widget _buildBody(
     ColorScheme colorScheme,
@@ -128,6 +137,7 @@ class _RcmdPageState extends State<RcmdPage>
                     final item = response[actualIndex];
                     return VideoCardV(
                       videoItem: item,
+                      navigationToken: widget.navigationToken,
                       onRemove: () => controller.removeRecommendation(item),
                     );
                   },

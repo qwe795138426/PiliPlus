@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:PiliPlus/common/motion.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
@@ -41,6 +42,12 @@ class PlayOrPauseButtonState extends State<PlayOrPauseButton>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    controller.duration = AppMotion.duration(context, AppMotion.feedback);
+  }
+
+  @override
   void dispose() {
     subscription.cancel();
     controller.dispose();
@@ -50,8 +57,8 @@ class PlayOrPauseButtonState extends State<PlayOrPauseButton>
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 42,
-      height: 34,
+      width: 44,
+      height: 44,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.plPlayerController.onDoubleTapCenter,

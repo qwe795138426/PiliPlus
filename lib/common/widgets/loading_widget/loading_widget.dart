@@ -4,9 +4,22 @@ import 'package:material_ui/material_ui.dart';
 
 const Widget m3eLoading = Center(child: M3ELoadingIndicator());
 
-const Widget linearLoading = SliverToBoxAdapter(
-  child: LinearProgressIndicator(),
-);
+const Widget linearLoading = SliverToBoxAdapter(child: _LoadingLine());
+
+class _LoadingLine extends StatelessWidget {
+  const _LoadingLine();
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.disableAnimationsOf(context)
+      ? Semantics(
+          label: '正在加载',
+          child: SizedBox(
+            height: 4,
+            child: ColoredBox(color: ColorScheme.of(context).primaryContainer),
+          ),
+        )
+      : const LinearProgressIndicator(semanticsLabel: '正在加载');
+}
 
 const Widget scrollableError = CustomScrollView(slivers: [HttpError()]);
 

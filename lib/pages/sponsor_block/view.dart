@@ -8,6 +8,7 @@ import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/user_info.dart';
 import 'package:PiliPlus/pages/setting/slide_color_picker.dart';
+import 'package:PiliPlus/pages/sponsor_block/settings_requests.dart';
 import 'package:PiliPlus/utils/filtering_text.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -51,8 +52,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   bool _blockToast = Pref.blockToast;
   String _blockServer = Pref.blockServer;
   bool _blockTrack = Pref.blockTrack;
-  final _serverStatus = Rxn<bool>();
-  final _userInfo = LoadingState<UserInfo>.loading().obs;
+  final _requests = SponsorSettingsRequests();
 
   Box setting = GStorage.setting;
 
@@ -65,21 +65,26 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
 
   @override
   void dispose() {
+    _requests.dispose();
     _textController.dispose();
     super.dispose();
   }
 
-  Future<void> _checkServerStatus() async {
-    _serverStatus.value = null;
-    _serverStatus.value = (await SponsorBlock.ready()).isSuccess;
-  }
+  Future<void> _checkServerStatus() =>
+      _requests.checkServer(SponsorBlock.ready);
 
-  Future<void> _getUserInfo() async {
-    _userInfo.value = await SponsorBlock.userInfo(const [
+  Future<void> _getUserInfo() => _requests.loadUser(
+    () => SponsorBlock.userInfo(const [
       'viewCount',
       'minutesSaved',
       'segmentCount',
-    ], userId: _userId);
+    ], userId: _userId),
+  );
+
+  void _saveUserId(String value) {
+    _userId = value;
+    setting.put(SettingBoxKey.blockUserID, value);
+    _getUserInfo();
   }
 
   Widget _blockLimitItem(
@@ -187,10 +192,11 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                   TextButton(
                     onPressed: () {
                       Get.back();
-                      _userId = Digest(
-                        List.generate(16, (_) => Utils.random.nextInt(256)),
-                      ).toString();
-                      setting.put(SettingBoxKey.blockUserID, _userId);
+                      _saveUserId(
+                        Digest(
+                          List.generate(16, (_) => Utils.random.nextInt(256)),
+                        ).toString(),
+                      );
                       (context as Element).markNeedsBuild();
                     },
                     child: const Text('随机'),
@@ -208,8 +214,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                     onPressed: () {
                       if (key.currentState?.validate() == true) {
                         Get.back();
-                        _userId = _textController.text;
-                        setting.put(SettingBoxKey.blockUserID, _userId);
+                        _saveUserId(_textController.text);
                         (context as Element).markNeedsBuild();
                       }
                     },
@@ -294,15 +299,12 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
     () {
       return ListTile(
         dense: true,
-        onTap: () {
-          _userInfo.value = LoadingState.loading();
-          _getUserInfo();
-        },
+        onTap: _getUserInfo,
         title: Text(
           '您的信息',
           style: titleStyle,
         ),
-        subtitle: switch (_userInfo.value) {
+        subtitle: switch (_requests.userInfo.value) {
           Loading() => const SizedBox.shrink(),
           Success<UserInfo>(:final response) => Text(
             response.toString(),
@@ -413,7 +415,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
     () {
       String status;
       Color? color;
-      switch (_serverStatus.value) {
+      switch (_requests.serverStatus.value) {
         case null:
           status = '——';
         case true:
@@ -427,7 +429,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
         dense: true,
         onTap: _checkServerStatus,
         title: Text('服务器状态', style: titleStyle),
-        subtitle: _serverStatus.value == false
+        subtitle: _requests.serverStatus.value == false
             ? Text(
                 '当前节点不可用。原版（bsbsb.top）已停止维护，'
                 '可在「服务器地址」中选用 Re:BilibiliSponsorBlock 预设节点',

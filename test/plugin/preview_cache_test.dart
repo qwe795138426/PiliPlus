@@ -14,8 +14,9 @@ ui.Image _sheet() {
 }
 
 void main() {
-  final cache = PreviewCache();
-  tearDown(cache.clear);
+  late PreviewCache cache;
+  setUp(() => cache = PreviewCache());
+  tearDown(() => cache.clear());
 
   test(
     'evicts the least recently used sheet, not the visible handle',
@@ -108,6 +109,31 @@ void main() {
     running.complete(stale);
     await Future<void>.delayed(Duration.zero);
     expect(stale.debugDisposed, isTrue);
+  });
+
+  test('repeated pressure clears discard old decodes and keep visible handles valid', () async {
+    for (var i = 0; i < 100; i++) {
+      cache.limit = 1;
+      final visible = await cache.load('visible', (_) async => _sheet());
+      final pending = Completer<ui.Image>();
+      final requests = [
+        for (var j = 0; j < 20; j++)
+          cache.load('pending', (_) => pending.future),
+        cache.load('obsolete', (_) => fail('obsolete decode started')),
+      ];
+      cache.clear();
+      expect(await Future.wait(requests), everyElement(isNull));
+      final stale = _sheet();
+      final fresh = cache.load('pending', (_) async => _sheet());
+      pending.complete(stale);
+      final current = (await fresh)!;
+      expect(stale.debugDisposed, isTrue);
+      expect(visible!.debugDisposed, isFalse);
+      expect(current.debugDisposed, isFalse);
+      current.dispose();
+      visible.dispose();
+      cache.clear();
+    }
   });
 
   test('failed loads can be retried', () async {

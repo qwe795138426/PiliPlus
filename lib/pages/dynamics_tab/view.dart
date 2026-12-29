@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
+import 'package:PiliPlus/common/widgets/sliver/sliver_constrained_cross_axis.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
@@ -57,7 +58,7 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
         controller: controller.scrollController,
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.only(bottom: 100),
+            padding: const EdgeInsets.only(top: 4, bottom: 100),
             sliver: buildPage(
               Obx(() => _buildBody(controller.loadingState.value)),
             ),
@@ -74,17 +75,20 @@ class _DynamicsTabPageState extends State<DynamicsTabPage>
         response != null && response.isNotEmpty
             ? GlobalData().dynamicsWaterfallFlow
                   ? SliverMasonryGrid(
-                      crossAxisSpacing: 4,
+                      crossAxisSpacing: 0,
                       gridDelegate: dynGridDelegate,
                       delegate: SliverChildBuilderDelegate(
                         (context, index) => _itemBuilder(response, index),
                         childCount: response.length,
                       ),
                     )
-                  : SliverList.builder(
-                      itemBuilder: (context, index) =>
-                          _itemBuilder(response, index),
-                      itemCount: response.length,
+                  : CenteredSliverConstrainedCrossAxis(
+                      maxExtent: 720,
+                      sliver: SliverList.builder(
+                        itemBuilder: (context, index) =>
+                            _itemBuilder(response, index),
+                        itemCount: response.length,
+                      ),
                     )
             : HttpError(onReload: controller.onReload),
       Error(:final errMsg) => HttpError(

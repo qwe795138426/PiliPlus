@@ -199,7 +199,7 @@ mixin BaseAudioController<T>
     final request = ++_playRequest;
     if (!_skipReady || player == null) return;
     final generation = mediaGeneration;
-    final granted = await audioSessionHandler?.setActive(true);
+    final granted = await audioSessionHandler?.activate(this);
     if (request != _playRequest ||
         !_ownsFocus ||
         audioSessionHandler?.interrupted == true) {
@@ -226,7 +226,7 @@ mixin BaseAudioController<T>
     if (player == null) return;
     await player!.pause();
     if (_ownsFocus && request == _playRequest) {
-      await audioSessionHandler?.setActive(false);
+      audioSessionHandler?.release(this);
     }
   }
 

@@ -34,6 +34,11 @@ import 'package:PiliPlus/utils/live_trace_utils.dart';
 import 'package:PiliPlus/utils/wbi_sign.dart';
 import 'package:dio/dio.dart';
 
+/// Business errors (including codes in a 200 body) must not trigger retries.
+class LiveTraceTransportError extends Error {
+  const LiveTraceTransportError(int status) : super(null, code: status);
+}
+
 abstract final class LiveHttp {
   static Account get recommend => Accounts.get(AccountType.recommend);
 
@@ -814,6 +819,23 @@ abstract final class LiveHttp {
     }
   }
 
+  static LoadingState<LiveTraceResp> decodeTraceResponse(Response res) {
+    final status = res.statusCode;
+    if (status != null &&
+        (status == -1 || status == 408 || (status >= 500 && status < 600))) {
+      return LiveTraceTransportError(status);
+    }
+    final body = res.data;
+    if (status != 200 || body is! Map || body['code'] != 0) {
+      return Error(body is Map ? body['message']?.toString() : null);
+    }
+    try {
+      return Success(LiveTraceResp.fromJson(body['data']));
+    } catch (e) {
+      return Error(e.toString());
+    }
+  }
+
   static Future<LoadingState<LiveTraceResp>> liveTraceE({
     required LiveTraceReq traceReq,
     required Account heartbeat,
@@ -832,15 +854,7 @@ abstract final class LiveHttp {
         'csrf': heartbeat.csrf,
       }),
     );
-    if (res.data['code'] == 0) {
-      try {
-        return Success(LiveTraceResp.fromJson(res.data['data']));
-      } catch (e) {
-        return Error(e.toString());
-      }
-    } else {
-      return Error(res.data['message']);
-    }
+    return decodeTraceResponse(res);
   }
 
   static Future<LoadingState<LiveTraceResp>> liveTraceX({
@@ -872,15 +886,7 @@ abstract final class LiveHttp {
         'csrf': heartbeat.csrf,
       }),
     );
-    if (res.data['code'] == 0) {
-      try {
-        return Success(LiveTraceResp.fromJson(res.data['data']));
-      } catch (e) {
-        return Error(e.toString());
-      }
-    } else {
-      return Error(res.data['message']);
-    }
+    return decodeTraceResponse(res);
   }
 
   static Future<LoadingState<FansMedalData>> fansMedalPanel({

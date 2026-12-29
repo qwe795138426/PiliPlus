@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/sliver/sliver_floating_header.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliPlus/models/common/search/video_search_type.dart';
@@ -57,53 +58,69 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
   Widget buildHeader() {
     return SliverFloatingHeaderWidget(
       backgroundColor: colorScheme.surface,
-      child: Padding(
-        padding: const .fromLTRB(12, 0, 12, 4),
-        child: Row(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Wrap(
-                  children: [
-                    for (final e in ArchiveFilterType.values)
-                      Obx(
-                        () => SearchText(
-                          fontSize: 13,
-                          text: e.desc,
-                          bgColor: Colors.transparent,
-                          textColor: controller.selectedType.value == e
-                              ? colorScheme.primary
-                              : colorScheme.outline,
-                          onTap: (_) => controller
-                            ..order = e == .totalrank ? '' : e.name
-                            ..selectedType.value = e
-                            ..onSortSearch(getBack: false),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: colorScheme.outlineVariant.withValues(alpha: 0.16),
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: const .fromLTRB(12, 2, 12, 5),
+          child: Row(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    spacing: 4,
+                    children: [
+                      for (final e in ArchiveFilterType.values)
+                        Obx(
+                          () => SearchText(
+                            fontSize: 13,
+                            text: e.desc,
+                            padding: const .symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            bgColor: controller.selectedType.value == e
+                                ? colorScheme.secondaryContainer
+                                : Colors.transparent,
+                            textColor: controller.selectedType.value == e
+                                ? colorScheme.onSecondaryContainer
+                                : colorScheme.outline,
+                            onTap: (_) => controller
+                              ..order = e == .totalrank ? '' : e.name
+                              ..selectedType.value = e
+                              ..onSortSearch(getBack: false),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const VerticalDivider(indent: 7, endIndent: 8),
-            const SizedBox(width: 3),
-            SizedBox(
-              width: 32,
-              height: 32,
-              child: IconButton(
-                tooltip: '筛选',
-                style: const ButtonStyle(
-                  padding: WidgetStatePropertyAll(EdgeInsets.zero),
-                ),
-                onPressed: () => controller.onShowFilterDialog(context),
-                icon: Icon(
-                  Icons.filter_list_outlined,
-                  size: 18,
-                  color: colorScheme.primary,
+              const VerticalDivider(indent: 7, endIndent: 8),
+              const SizedBox(width: 3),
+              SizedBox(
+                width: 36,
+                height: 36,
+                child: IconButton(
+                  tooltip: '筛选',
+                  style: const ButtonStyle(
+                    padding: WidgetStatePropertyAll(EdgeInsets.zero),
+                  ),
+                  onPressed: () => controller.onShowFilterDialog(context),
+                  icon: Icon(
+                    Icons.filter_list_outlined,
+                    size: 19,
+                    color: colorScheme.primary,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -111,20 +128,25 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
 
   @override
   Widget buildList(List<SearchVideoItemModel> list) {
-    return SliverGrid.builder(
-      gridDelegate: gridDelegate,
-      itemBuilder: (context, index) {
-        if (index == list.length - 1) {
-          controller.onLoadMore();
-        }
-        return VideoCardH(
-          videoItem: list[index],
-          onRemove: () => controller.loadingState
-            ..value.data!.removeAt(index)
-            ..refresh(),
-        );
-      },
-      itemCount: list.length,
+    return SliverPadding(
+      padding: EdgeInsets.symmetric(
+        horizontal: Style.pageInset(MediaQuery.sizeOf(context).width),
+      ),
+      sliver: SliverGrid.builder(
+        gridDelegate: gridDelegate,
+        itemBuilder: (context, index) {
+          if (index == list.length - 1) {
+            controller.onLoadMore();
+          }
+          return VideoCardH(
+            videoItem: list[index],
+            onRemove: () => controller.loadingState
+              ..value.data!.removeAt(index)
+              ..refresh(),
+          );
+        },
+        itemCount: list.length,
+      ),
     );
   }
 

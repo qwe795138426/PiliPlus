@@ -246,22 +246,45 @@ class _VideoReplyReplyPanelState extends State<VideoReplyReplyPanel>
       backgroundColor: colorScheme.surface,
       child: Padding(
         padding: const .fromLTRB(12, 2.5, 6, 2.5),
-        child: Row(
-          spacing: 6,
-          children: [
-            Obx(
-              () {
+        child: _sortLayout(
+          status: Column(
+            mainAxisSize: .min,
+            crossAxisAlignment: .start,
+            children: [
+              Obx(() {
                 final count = controller.count.value;
-                return count != -1
-                    ? Text(
-                        '相关回复共${NumUtils.numFormat(count)}条',
-                        style: const TextStyle(fontSize: 13),
-                      )
-                    : const SizedBox.shrink();
-              },
-            ),
+                if (count == -1) return const SizedBox.shrink();
+                final total = NumUtils.numFormat(count);
+                return Text(
+                  '回复 $total',
+                  semanticsLabel: '相关回复共$total条',
+                  style: const TextStyle(fontSize: 13),
+                );
+              }),
+              Obx(
+                () {
+                  final progress = controller.progress.value;
+                  if (controller.replyTree.rawValue != null ||
+                      progress == 0.0 ||
+                      progress == 1.0) {
+                    return const SizedBox.shrink();
+                  }
+                  return LinearProgressIndicator(
+                    // ignore: deprecated_member_use
+                    year2023: true,
+                    borderRadius: const .all(.circular(4)),
+                    value: progress,
+                    stopIndicatorColor: Colors.transparent,
+                  );
+                },
+              ),
+            ],
+          ),
+          actions: [
             IconButton(
-              visualDensity: .compact,
+              style: IconButton.styleFrom(
+                minimumSize: const Size.square(44),
+              ),
               onPressed: () {
                 if (controller.replyTree.rawValue != null) {
                   controller
@@ -300,25 +323,6 @@ class _VideoReplyReplyPanelState extends State<VideoReplyReplyPanel>
               color: colorScheme.outline,
               tooltip: '线程化展示',
             ),
-            Expanded(
-              child: Obx(
-                () {
-                  final progress = controller.progress.value;
-                  if (controller.replyTree.rawValue != null ||
-                      progress == 0.0 ||
-                      progress == 1.0) {
-                    return const SizedBox.shrink();
-                  }
-                  return LinearProgressIndicator(
-                    // ignore: deprecated_member_use
-                    year2023: true,
-                    borderRadius: const .all(.circular(4)),
-                    value: progress,
-                    stopIndicatorColor: Colors.transparent,
-                  );
-                },
-              ),
-            ),
             TextButton.icon(
               style: Style.buttonStyle,
               onPressed: controller.queryBySort,
@@ -333,6 +337,41 @@ class _VideoReplyReplyPanelState extends State<VideoReplyReplyPanel>
           ],
         ),
       ),
+    );
+  }
+
+  Widget _sortLayout({
+    required Widget status,
+    required List<Widget> actions,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Width after the header insets: thread target, two gaps and
+        // M3 sort icon, gap and maximum horizontal padding.
+        const fixed = 48.0 + 2 * 6 + 16 + 8 + 28;
+        final em = MediaQuery.textScalerOf(context).scale(13);
+        // Keep room for the three-character sort label and at least “回复”.
+        if (constraints.maxWidth >= fixed + 5 * em) {
+          return Row(
+            spacing: 6,
+            children: [Expanded(child: status), ...actions],
+          );
+        }
+        return Column(
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
+          spacing: Style.compactSpace,
+          children: [
+            status,
+            Wrap(
+              alignment: .end,
+              crossAxisAlignment: .center,
+              spacing: 6,
+              children: actions,
+            ),
+          ],
+        );
+      },
     );
   }
 

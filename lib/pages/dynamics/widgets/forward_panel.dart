@@ -29,10 +29,14 @@ Widget forwardPanel(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _forwardAuthor(
-          theme: theme,
-          moduleAuthor: orig.modules.moduleAuthor!,
-          isSave: isSave,
+        // Keep the quote full width even when the byline fits in one run.
+        SizedBox(
+          width: double.infinity,
+          child: _forwardAuthor(
+            theme: theme,
+            moduleAuthor: orig.modules.moduleAuthor!,
+            isSave: isSave,
+          ),
         ),
         const SizedBox(height: 5),
         ...dynContent(
@@ -48,8 +52,10 @@ Widget forwardPanel(
   }
 
   child = Container(
-    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
-    color: theme.dividerColor.withValues(alpha: 0.08),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    color: isDetail || isSave
+        ? theme.dividerColor.withValues(alpha: 0.08)
+        : theme.colorScheme.onSurface.withValues(alpha: 0.045),
     child: child,
   );
 
@@ -108,7 +114,10 @@ Widget _forwardAuthor({
   required bool isSave,
 }) {
   final isNormalAuth = moduleAuthor.type == 'AUTHOR_TYPE_NORMAL';
-  return Row(
+  return Wrap(
+    spacing: 6,
+    runSpacing: 2,
+    crossAxisAlignment: .center,
     children: [
       GestureDetector(
         onTap: isNormalAuth
@@ -119,7 +128,6 @@ Widget _forwardAuthor({
           style: TextStyle(color: theme.colorScheme.primary),
         ),
       ),
-      const SizedBox(width: 6),
       Text(
         isSave
             ? DateFormatUtils.format(

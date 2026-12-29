@@ -25,14 +25,20 @@ class VideoCardV extends StatelessWidget {
   final BaseRcmdVideoItemModel videoItem;
   final VoidCallback? onRemove;
 
+  /// A token for the currently visible recommendation tab, or null when hidden.
+  final Object? Function()? navigationToken;
+
   const VideoCardV({
     super.key,
     required this.videoItem,
     this.onRemove,
+    this.navigationToken,
   });
 
   Future<void> onPushDetail(BuildContext context) async {
     if (ModalRoute.isCurrentOf(context) == false) return;
+    final token = navigationToken?.call();
+    if (navigationToken != null && token == null) return;
     switch (videoItem.goto) {
       case 'bangumi':
         PageUtils.viewPgc(epId: videoItem.param!);
@@ -40,24 +46,23 @@ class VideoCardV extends StatelessWidget {
       case 'av':
         var bvid = videoItem.bvid ?? IdUtils.av2bv(videoItem.aid!);
         var cid = videoItem.cid;
-        bool isVertical = false;
         Dimension? dimension;
         if (videoItem is RcmdVideoItemAppModel) {
-          if (videoItem.uri case final uri?) {
-            isVertical = uri.isVerticalFromUri;
-          }
+          dimension = videoItem.uri?.dimension;
         }
         if (cid == null) {
           if (await SearchHttp.ab2cWithDimension(aid: videoItem.aid, bvid: bvid)
               case final res?) {
             cid = res.cid;
-            dimension = res.dimension;
+            dimension ??= res.dimension;
             if (!context.mounted ||
                 !identical(
                   (context.widget as VideoCardV).videoItem,
                   videoItem,
                 ) ||
-                ModalRoute.isCurrentOf(context) == false) {
+                ModalRoute.isCurrentOf(context) == false ||
+                (navigationToken != null &&
+                    !identical(token, navigationToken!()))) {
               return;
             }
           }
@@ -69,7 +74,6 @@ class VideoCardV extends StatelessWidget {
             cid: cid,
             cover: videoItem.cover,
             title: videoItem.title,
-            isVertical: isVertical,
             dimension: dimension,
           );
         }
@@ -100,11 +104,12 @@ class VideoCardV extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Card(
+          clipBehavior: Clip.antiAlias,
           child: CardInkWell(
             onTap: () => onPushDetail(context),
             onLongPress: onLongPress,
             onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
-            borderRadius: const .all(.circular(12)),
+            borderRadius: Style.mdRadius,
             child: Column(
               crossAxisAlignment: .start,
               children: [
@@ -118,7 +123,7 @@ class VideoCardV extends StatelessWidget {
                         videoCover: true,
                         fadeInDuration: .zero,
                         fadeOutDuration: .zero,
-                        borderRadius: const .vertical(top: .circular(12)),
+                        borderRadius: const .vertical(top: Style.imgRadius),
                       ),
                     ),
                     if (videoItem.duration > 0)
@@ -140,12 +145,12 @@ class VideoCardV extends StatelessWidget {
         ),
         if (videoItem.goto == 'av')
           Positioned(
-            right: -5,
-            bottom: -2,
-            width: 29,
-            height: 29,
+            right: 0,
+            bottom: 0,
+            width: 32,
+            height: 36,
             child: VideoPopupMenu(
-              iconSize: 17,
+              iconSize: 18,
               videoItem: videoItem,
               onRemove: onRemove,
             ),
@@ -156,9 +161,41 @@ class VideoCardV extends StatelessWidget {
 
   Widget content(BuildContext context) {
     final theme = Theme.of(context);
+    final badges = <Widget>[
+      if (videoItem.goto == 'bangumi')
+        PBadge(
+          text: videoItem.pgcBadge,
+          isStack: false,
+          size: .small,
+          type: .line_primary,
+          fontSize: 9,
+        ),
+      if (videoItem.rcmdReason != null)
+        PBadge(
+          text: videoItem.rcmdReason,
+          isStack: false,
+          size: .small,
+          type: .secondary,
+        ),
+      if (videoItem.goto == 'picture')
+        const PBadge(
+          text: '动态',
+          isStack: false,
+          size: .small,
+          type: .line_primary,
+          fontSize: 9,
+        ),
+      if (videoItem.isFollowed)
+        const PBadge(
+          text: '已关注',
+          isStack: false,
+          size: .small,
+          type: .secondary,
+        ),
+    ];
     return Expanded(
       child: Padding(
-        padding: const .fromLTRB(6, 5, 6, 5),
+        padding: const EdgeInsets.fromLTRB(6, 5, 6, 4),
         child: Column(
           crossAxisAlignment: .start,
           children: [
@@ -173,56 +210,51 @@ class VideoCardV extends StatelessWidget {
                 ),
               ),
             ),
-            videoStat(theme),
-            Row(
-              spacing: 2,
-              children: [
-                if (videoItem.goto == 'bangumi')
-                  PBadge(
-                    text: videoItem.pgcBadge,
-                    isStack: false,
-                    size: .small,
-                    type: .line_primary,
-                    fontSize: 9,
-                  ),
-                if (videoItem.rcmdReason != null)
-                  PBadge(
-                    text: videoItem.rcmdReason,
-                    isStack: false,
-                    size: .small,
-                    type: .secondary,
-                  ),
-                if (videoItem.goto == 'picture')
-                  const PBadge(
-                    text: '动态',
-                    isStack: false,
-                    size: .small,
-                    type: .line_primary,
-                    fontSize: 9,
-                  ),
-                if (videoItem.isFollowed)
-                  const PBadge(
-                    text: '已关注',
-                    isStack: false,
-                    size: .small,
-                    type: .secondary,
-                  ),
-                Expanded(
-                  flex: 1,
-                  child: Text(
-                    videoItem.owner.name.toString(),
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    semanticsLabel: 'UP：${videoItem.owner.name}',
-                    style: TextStyle(
-                      height: 1.5,
-                      fontSize: theme.textTheme.labelMedium!.fontSize,
-                      color: theme.colorScheme.outline,
+            Padding(
+              padding: EdgeInsets.only(right: videoItem.goto == 'av' ? 26 : 0),
+              child: Column(
+                crossAxisAlignment: .start,
+                children: [
+                  SizedBox(
+                    height: MediaQuery.textScalerOf(context).scale(18),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: videoStat(theme),
                     ),
                   ),
-                ),
-                if (videoItem.goto == 'av') const SizedBox(width: 10),
-              ],
+                  Row(
+                    spacing: 3,
+                    children: [
+                      if (badges.isNotEmpty)
+                        Flexible(
+                          flex: 2,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: .min,
+                              spacing: 3,
+                              children: badges,
+                            ),
+                          ),
+                        ),
+                      Expanded(
+                        flex: 3,
+                        child: Text(
+                          videoItem.owner.name.toString(),
+                          maxLines: 1,
+                          overflow: .ellipsis,
+                          semanticsLabel: 'UP：${videoItem.owner.name}',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            height: 1.35,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -235,37 +267,32 @@ class VideoCardV extends StatelessWidget {
 
   Widget videoStat(ThemeData theme) {
     return Row(
+      mainAxisSize: .min,
+      spacing: 4,
       children: [
         StatWidget(
           type: .play,
           value: videoItem.stat.view,
         ),
-        if (videoItem.goto != 'picture') ...[
-          const SizedBox(width: 4),
+        if (videoItem.goto != 'picture')
           StatWidget(
             type: .danmaku,
             value: videoItem.stat.danmu,
           ),
-        ],
-        if (videoItem is RcmdVideoItemModel) ...[
-          Expanded(
-            child: Text(
-              DateFormatUtils.dateFormat(
-                videoItem.pubdate,
-                short: shortFormat,
-                long: longFormat,
-              ),
-              maxLines: 1,
-              textAlign: .end,
-              overflow: .ellipsis,
-              style: TextStyle(
-                fontSize: theme.textTheme.labelSmall!.fontSize,
-                color: theme.colorScheme.outline.withValues(alpha: 0.8),
-              ),
+        if (videoItem is RcmdVideoItemModel)
+          Text(
+            DateFormatUtils.dateFormat(
+              videoItem.pubdate,
+              short: shortFormat,
+              long: longFormat,
+            ),
+            maxLines: 1,
+            overflow: .ellipsis,
+            style: TextStyle(
+              fontSize: theme.textTheme.labelSmall!.fontSize,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(width: 2),
-        ],
       ],
     );
   }

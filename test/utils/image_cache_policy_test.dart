@@ -104,10 +104,31 @@ void main() {
     await tester.pump(const Duration(seconds: 29));
     expect(cache.maximumSizeBytes, 64 << 20);
     await tester.pump(const Duration(seconds: 1));
-    expect(cache.maximumSizeBytes, 16 << 20);
+    expect(cache.maximumSizeBytes, 32 << 20);
     policy.didChangeAppLifecycleState(AppLifecycleState.resumed);
     expect(cache.maximumSizeBytes, 64 << 20);
   });
+
+  for (final (budget, mode, thermal) in [
+    (24, 0, 0),
+    (48, 0, 0),
+    (80, 2, 0),
+    (80, 0, 3),
+  ]) {
+    testWidgets(
+      'restrict background cache for tier $budget mode $mode thermal $thermal',
+      (tester) async {
+        final cache = ImageCache();
+        final policy = AndroidImageCachePolicy(cache, budget);
+        addTearDown(policy.dispose);
+        await tester.pump();
+        AndroidImageCachePolicy.debugSetMode(mode, thermal);
+        policy.didChangeAppLifecycleState(AppLifecycleState.paused);
+        await tester.pump(const Duration(seconds: 30));
+        expect(cache.maximumSizeBytes, (budget << 20) ~/ 4);
+      },
+    );
+  }
 
   testWidgets('quick return and visible inactive windows keep their budget', (
     tester,

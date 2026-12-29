@@ -34,8 +34,18 @@ mixin _LiveDMStreamMixin
     if (owns == null) return;
     bool current() => _ownsPlayer && owns() && roomId == room;
     if (messages.isEmpty) {
-      prefetchDM(current);
-      if (showSuperChat) getSuperChatMsg(current);
+      // Prefetch is independent of the socket handshake. A transport failure
+      // must not escape as an unhandled Future or prevent live messages.
+      Future<void> prefetch(Future<void> Function(bool Function()) load) async {
+        try {
+          await load(current);
+        } catch (error) {
+          if (kDebugMode && current()) debugPrint('Live prefetch: $error');
+        }
+      }
+
+      prefetch(prefetchDM);
+      if (showSuperChat) prefetch(getSuperChatMsg);
     }
     try {
       var info = dmInfo;
@@ -159,7 +169,7 @@ mixin _LiveDMStreamMixin
           break;
         case 'SUPER_CHAT_MESSAGE' when showSuperChat:
           final item = SuperChatItem.fromJson(obj['data'], roomId);
-          superChatMsg.insert(0, item);
+          addSuperChat(item);
           addDm(item);
           if (!enableFSSC) return;
           if (Platform.isAndroid && AndroidHelper.isPipMode) return;

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/disabled_icon.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
@@ -84,6 +85,7 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   PreferredSizeWidget get _buildAppBar => AppBar(
+    titleSpacing: 8,
     shape: Border(
       bottom: BorderSide(
         color: theme.dividerColor.withValues(alpha: 0.08),
@@ -110,22 +112,47 @@ class _SearchPageState extends State<SearchPage> {
       IconButton(
         tooltip: '搜索',
         onPressed: _searchController.submit,
-        icon: const Icon(Icons.search, size: 22),
+        icon: const Icon(Icons.search_rounded, size: 22),
       ),
-      const SizedBox(width: 10),
+      const SizedBox(width: 4),
     ],
-    title: TextField(
-      autofocus: true,
-      focusNode: _searchController.searchFocusNode,
-      controller: _searchController.controller,
-      textInputAction: TextInputAction.search,
-      onChanged: _searchController.onChange,
-      decoration: InputDecoration(
-        visualDensity: .standard,
-        hintText: _searchController.hintText ?? '搜索',
-        border: InputBorder.none,
+    title: Container(
+      height: Style.searchHeight,
+      padding: const EdgeInsets.only(left: 12, right: 4),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.onSecondaryContainer.withValues(alpha: 0.06),
+        borderRadius: Style.searchRadius,
+        border: Border.all(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.18),
+        ),
       ),
-      onSubmitted: (value) => _searchController.submit(),
+      child: Row(
+        children: [
+          Icon(
+            Icons.search_rounded,
+            size: 20,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              autofocus: true,
+              focusNode: _searchController.searchFocusNode,
+              controller: _searchController.controller,
+              textInputAction: TextInputAction.search,
+              onChanged: _searchController.onChange,
+              decoration: InputDecoration(
+                isDense: true,
+                visualDensity: .compact,
+                hintText: _searchController.hintText ?? '搜索视频、UP 主和动态',
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+              ),
+              onSubmitted: (value) => _searchController.submit(),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 

@@ -234,15 +234,23 @@ class _HistoryPageState extends State<HistoryPage>
     if (_historyController.baseCtr.pauseStatus.value) {
       final theme = Theme.of(context).colorScheme;
       return PreferredSize(
-        preferredSize: const Size.fromHeight(38),
+        preferredSize: Size.fromHeight(
+          32 + MediaQuery.textScalerOf(context).scale(16),
+        ),
         child: Container(
-          height: 38,
-          color: theme.secondaryContainer.withValues(alpha: 0.8),
+          height: 32 + MediaQuery.textScalerOf(context).scale(16),
+          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+          decoration: BoxDecoration(
+            color: theme.secondaryContainer,
+            borderRadius: BorderRadius.circular(14),
+          ),
           padding: const EdgeInsets.only(left: 16, right: 6),
           child: Row(
             children: [
               Expanded(
                 child: Text.rich(
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   strutStyle: const StrutStyle(height: 1, leading: 0),
                   style: TextStyle(
                     height: 1,
@@ -272,9 +280,13 @@ class _HistoryPageState extends State<HistoryPage>
                     horizontal: 10,
                   ),
                   child: Text(
-                    '点击开启',
+                    '开启',
                     strutStyle: const StrutStyle(height: 1, leading: 0),
-                    style: TextStyle(height: 1, color: theme.primary),
+                    style: TextStyle(
+                      height: 1,
+                      color: theme.onSecondaryContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),

@@ -85,7 +85,6 @@ class DetailItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final outline = theme.colorScheme.outline;
     final cid = entry.source?.cid ?? entry.pageData?.cid;
     final canDel = onDelete != null;
     final enableMultiSelect = controller.enableMultiSelect.value;
@@ -206,12 +205,16 @@ class DetailItem extends StatelessWidget {
             return;
           }
           if (entry.isCompleted) {
+            if (entry.audioOnly) {
+              entry.toAudioPage();
+              return;
+            }
             await PageUtils.toVideoPage(
               aid: entry.avid,
               cid: cid!,
               cover: entry.cover,
               title: entry.showTitle,
-              isVertical: entry.pageData?.isVertical ?? false,
+              dimension: entry.pageData?.dimension,
               extraArguments: {
                 'sourceType': SourceType.file,
                 'entry': entry,
@@ -368,13 +371,16 @@ class DetailItem extends StatelessWidget {
                     if (entry.isCompleted) ...[
                       Positioned(
                         left: 0,
+                        right: 33,
                         bottom: 0,
                         child: Text(
                           '${entry.totalBytes.formatSize}${entry.ownerName != null ? '  ${entry.ownerName}' : ''}',
+                          maxLines: 1,
+                          overflow: .ellipsis,
                           style: TextStyle(
                             fontSize: 12,
                             height: 1.6,
-                            color: outline,
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ),
@@ -438,8 +444,8 @@ class DetailItem extends StatelessWidget {
     progress: entry.totalBytes == 0
         ? 0
         : entry.downloadedBytes / entry.totalBytes,
-    color: theme.colorScheme.outline,
-    highlightColor: theme.highlightColor,
+    color: theme.colorScheme.onSurfaceVariant,
+    highlightColor: theme.colorScheme.surfaceContainerHighest,
   );
 
   Widget progressWidget({
@@ -455,34 +461,38 @@ class DetailItem extends StatelessWidget {
       crossAxisAlignment: .start,
       children: [
         Row(
-          mainAxisAlignment: .spaceBetween,
           children: [
-            Text(
-              statusMsg,
-              style: TextStyle(
-                fontSize: 12,
-                height: 1,
-                color: color,
+            Flexible(
+              child: Text(
+                statusMsg,
+                maxLines: 1,
+                overflow: .ellipsis,
+                style: TextStyle(fontSize: 12, height: 1.1, color: color),
               ),
             ),
-            Text(
-              progressStr,
-              style: TextStyle(
-                fontSize: 12,
-                height: 1,
-                color: color,
+            if (progressStr.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: Text(
+                  progressStr,
+                  textAlign: .end,
+                  maxLines: 1,
+                  overflow: .ellipsis,
+                  style: TextStyle(fontSize: 12, height: 1.1, color: color),
+                ),
               ),
-            ),
+            ],
           ],
         ),
         LinearProgressIndicator(
-          // ignore: deprecated_member_use
-          year2023: true,
-          minHeight: 2.5,
+          stopIndicatorColor: Colors.transparent,
+          minHeight: 4,
           borderRadius: Style.mdRadius,
           color: color,
           backgroundColor: highlightColor,
-          value: progress,
+          value: progress.clamp(0.0, 1.0),
+          semanticsLabel: statusMsg,
         ),
       ],
     );

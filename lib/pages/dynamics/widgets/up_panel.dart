@@ -3,6 +3,7 @@ import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/models/common/dynamic/up_panel_position.dart';
 import 'package:PiliPlus/models/dynamics/up.dart';
 import 'package:PiliPlus/pages/dynamics/controller.dart';
+import 'package:PiliPlus/pages/dynamics/widgets/dynamic_panel.dart';
 import 'package:PiliPlus/pages/live_follow/view.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
@@ -52,43 +53,35 @@ class _UpPanelState extends State<UpPanel> {
             onSecondaryTap: PlatformUtils.isMobile ? null : toFollowPage,
             child: Container(
               alignment: .center,
-              height: isTop ? 76 : 60,
+              height: isTop ? 76 : 48,
               padding: isTop ? const .only(left: 12, right: 6) : null,
-              child: Text.rich(
-                textAlign: .center,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: theme.colorScheme.primary,
-                ),
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: 'Live(${upData.liveUsers?.count ?? 0})',
-                    ),
-                    if (!isTop) ...[
-                      const TextSpan(text: '\n'),
-                      WidgetSpan(
-                        alignment: .middle,
-                        child: Icon(
-                          controller.showLiveUp
-                              ? Icons.expand_less
-                              : Icons.expand_more,
-                          size: 12,
-                          color: theme.colorScheme.primary,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '直播 ${upData.liveUsers?.count ?? 0}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
-                    ] else
-                      WidgetSpan(
-                        alignment: .middle,
-                        child: Icon(
-                          controller.showLiveUp
-                              ? Icons.keyboard_arrow_right
-                              : Icons.keyboard_arrow_left,
-                          color: theme.colorScheme.primary,
-                          size: 14,
-                        ),
+                      Icon(
+                        isTop
+                            ? controller.showLiveUp
+                                  ? Icons.chevron_right
+                                  : Icons.chevron_left
+                            : controller.showLiveUp
+                            ? Icons.expand_less
+                            : Icons.expand_more,
+                        size: 15,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -137,7 +130,9 @@ class _UpPanelState extends State<UpPanel> {
   Widget upItemBuild(ThemeData theme, UpItem item) {
     final currentMid = controller.currentMid;
     final isLive = item is LiveUserItem;
-    final isCurrent = isLive || currentMid == item.mid || currentMid == -1;
+    final selected = !isLive && currentMid == item.mid;
+    final colors = theme.colorScheme;
+    final background = DynamicPanel.feedBackground(colors);
 
     final isAll = item.mid == -1;
     void toMemberPage() => Get.toNamed('/member?mid=${item.mid}');
@@ -145,65 +140,88 @@ class _UpPanelState extends State<UpPanel> {
     Widget avatar;
     if (isAll) {
       avatar = DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           shape: .circle,
-          color: Color(0xFF5CB67B),
+          color: colors.primary,
         ),
         child: Image.asset(
           width: 38,
           height: 38,
           cacheWidth: 38.cacheSize(context),
           Assets.logo2,
-          color: Colors.white,
+          color: colors.onPrimary,
         ),
       );
     } else {
-      avatar = Padding(
-        padding: const .symmetric(horizontal: 4),
-        child: NetworkImgLayer(
-          width: 38,
-          height: 38,
-          src: item.face,
-          type: .avatar,
-        ),
+      avatar = NetworkImgLayer(
+        width: 38,
+        height: 38,
+        src: item.face,
+        type: .avatar,
       );
-      if (isLive) {
-        avatar = Stack(
-          clipBehavior: .none,
-          children: [
-            avatar,
-            Positioned(
-              top: isLive && !isTop ? -5 : 0,
-              right: -6,
-              child: Badge(
-                label: const Text(' Live '),
-                textColor: theme.colorScheme.onSecondaryContainer,
-                backgroundColor: theme.colorScheme.secondaryContainer
-                    .withValues(alpha: 0.75),
-              ),
-            ),
-          ],
-        );
-      } else if (item.hasUpdate ?? false) {
-        avatar = Stack(
-          clipBehavior: .none,
-          children: [
-            avatar,
-            Positioned(
-              top: 0,
-              right: 4,
-              child: Badge(
-                smallSize: 8,
-                backgroundColor: theme.colorScheme.primary,
-              ),
-            ),
-          ],
-        );
-      }
     }
 
+    final framedAvatar = Stack(
+      alignment: Alignment.center,
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          width: 45,
+          height: 45,
+          alignment: Alignment.center,
+          decoration: selected || isLive
+              ? BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isLive ? colors.error : colors.primary,
+                    width: 1.6,
+                  ),
+                )
+              : null,
+          child: avatar,
+        ),
+        if (isLive)
+          Positioned(
+            bottom: -1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.error,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Text(
+                  '直播',
+                  style: TextStyle(
+                    color: colors.onError,
+                    fontSize: 9,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+            ),
+          )
+        else if (item.hasUpdate ?? false)
+          Positioned(
+            top: 1,
+            right: 1,
+            child: Container(
+              width: 11,
+              height: 11,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: colors.primary,
+                border: Border.all(color: background, width: 1.5),
+              ),
+            ),
+          ),
+      ],
+    );
+
     return SizedBox(
-      height: 76,
+      height: isTop
+          ? 76
+          : 57 + MediaQuery.textScalerOf(context).scale(12) * 1.2,
       width: isTop ? 70 : null,
       child: InkWell(
         onTap: () {
@@ -214,30 +232,32 @@ class _UpPanelState extends State<UpPanel> {
             _onSelect(item);
           }
         },
-        // onDoubleTap: isLive ? () => _onSelect(data) : null,
         onLongPress: !isAll ? toMemberPage : null,
         onSecondaryTap: !isAll && !PlatformUtils.isMobile ? toMemberPage : null,
-        child: Opacity(
-          opacity: isCurrent ? 1 : 0.6,
+        child: Semantics(
+          selected: selected,
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             spacing: 4,
-            mainAxisSize: .min,
-            mainAxisAlignment: .center,
             children: [
-              avatar,
-              Padding(
-                padding: const .symmetric(horizontal: 4),
-                child: Text(
-                  isTop ? '${item.uname}\n' : item.uname!,
-                  maxLines: 2,
-                  textAlign: .center,
-                  overflow: .ellipsis,
-                  style: TextStyle(
-                    color: currentMid == item.mid
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.outline,
-                    height: 1.1,
-                    fontSize: 12.5,
+              framedAvatar,
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 1),
+                  child: Text(
+                    item.uname ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: selected
+                          ? colors.primary
+                          : colors.onSurfaceVariant,
+                      fontWeight: selected
+                          ? FontWeight.w600
+                          : FontWeight.normal,
+                      fontSize: 12,
+                      height: 1.2,
+                    ),
                   ),
                 ),
               ),

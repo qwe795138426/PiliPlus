@@ -1,7 +1,6 @@
 import 'package:PiliPlus/common/skeleton/msg_feed_top.dart';
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
-import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
@@ -10,6 +9,7 @@ import 'package:PiliPlus/models/common/live/live_search_type.dart';
 import 'package:PiliPlus/pages/live_search/child/controller.dart';
 import 'package:PiliPlus/pages/live_search/widgets/live_search_room.dart';
 import 'package:PiliPlus/pages/live_search/widgets/live_search_user.dart';
+import 'package:PiliPlus/pages/live/widgets/live_card_layout.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart'
@@ -60,7 +60,7 @@ class _LiveSearchChildPageState extends State<LiveSearchChildPage>
         gridDelegate: roomDelegate,
         delegate: const SliverSingleChildDelegate(
           count: 10,
-          child: VideoCardVSkeleton(),
+          child: VideoCardVSkeleton(metadataRows: 0),
         ),
       ),
       LiveSearchType.user => SliverGrid(
@@ -73,13 +73,8 @@ class _LiveSearchChildPageState extends State<LiveSearchChildPage>
     };
   }
 
-  late final roomDelegate = SliverGridDelegateWithExtentAndRatio(
-    mainAxisSpacing: Style.cardSpace,
-    crossAxisSpacing: Style.cardSpace,
-    maxCrossAxisExtent: Grid.smallCardWidth,
-    childAspectRatio: Style.aspectRatio,
-    mainAxisExtent: MediaQuery.textScalerOf(context).scale(60),
-  );
+  SliverGridDelegateWithExtentAndRatio get roomDelegate =>
+      LiveGrid.titleOnly.delegate(context);
 
   late final userDelegate = SliverGridDelegateWithMaxCrossAxisExtent(
     maxCrossAxisExtent: Grid.smallCardWidth * 2,

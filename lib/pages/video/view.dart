@@ -67,6 +67,7 @@ import 'package:PiliPlus/services/shutdown_timer_service.dart'
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/extension/context_ext.dart';
+import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
@@ -197,12 +198,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final isResume = state == .resumed;
     final ctr = videoDetailController.plPlayerController;
-    if (isResume || state == .paused || state == .detached) {
-      ctr.visible = isResume;
-    }
-    if (isResume) {
+    if (state == .resumed) {
       if (!ctr.showDanmaku) {
         introController.startTimer();
         ctr.showDanmaku = true;
@@ -233,13 +230,15 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   Future<void> playerListener(PlayerStatus status) async {
     _overlayContext?.refresh();
 
-    final state = videoDetailController.scrollKey.currentState;
-    if (state != null && state.mounted) {
-      final position = (state.outerController as ExtendedNestedScrollController)
-          .nestedPositions
-          .single;
-      if (status.isPlaying && position.pixels != 0) {
-        position.localJumpTo(0);
+    final positions = videoDetailController.nestedScrollController.positions;
+    if (positions.isNotEmpty) {
+      final position = positions.single as NestedScrollPosition;
+      if (status.isPlaying) {
+        final offset = videoDetailController.videoHeight - position.pixels;
+        if (offset.toPrecision(2) <
+            videoDetailController.minVideoHeight.toPrecision(2)) {
+          position.localJumpTo(0.0);
+        }
       }
       position.applyContentDimensions(
         position.minScrollExtent,
@@ -399,8 +398,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       videoDetailController.makeHeartBeat();
       plPlayerController!
         ..removeStatusLister(playerListener)
-        ..removePositionListener(positionListener)
-        ..pause();
+        ..removePositionListener(positionListener);
+      videoDetailController.pauseForCover();
     }
   }
 
@@ -448,15 +447,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     plPlayerController
       ?..addStatusLister(playerListener)
       ..addPositionListener(positionListener);
-    if (videoDetailController.autoPlay) {
-      videoDetailController.playerInit(
-        autoplay: videoDetailController.playerStatus?.isPlaying ?? false,
-      );
-    } else if (videoDetailController.plPlayerController.preInitPlayer &&
-        !videoDetailController.isQuerying &&
-        videoDetailController.videoUrl != null) {
-      videoDetailController.playerInit();
-    }
+    videoDetailController.restoreAfterCover();
   }
 
   @override
@@ -504,10 +495,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   double _pinnedHeaderSliverHeightBuilder(double viewportDimension) {
     if (!isShowing) return videoDetailController.lastPinnedHeight;
-    if (videoDetailController.tmpVideoHeight case final height?) {
-      videoDetailController.tmpVideoHeight = null;
-      return videoDetailController.lastPinnedHeight = height;
-    }
     final isFullScreen = this.isFullScreen;
     return videoDetailController.lastPinnedHeight = isFullScreen || !isPortrait
         ? viewportDimension
@@ -516,13 +503,17 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         : kToolbarHeight;
   }
 
-  List<Widget> _headerSliverBuilder(bool isPipMode) {
+  List<Widget> _headerSliverBuilder(bool isPipMode, bool isFullScreen) {
     return [
       VideoHeader(
         padding: padding,
-        isVertical: videoDetailController.isVertical.value,
+        ratio: videoDetailController.ratio,
+        isVertical:
+            videoDetailController.isVertical.value ||
+            videoDetailController.verticalLayout,
         isFullScreen: isFullScreen || !isPortrait || isPipMode,
         callback: videoDetailController.onSetVideoConstraints,
+        controller: videoDetailController.nestedScrollController,
         child: videoPlayer(),
       ),
     ];
@@ -537,11 +528,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       body: ExtendedNestedScrollView(
         onlyOneScrollInBody: true,
         physics: platformClampingPhysics,
-        key: videoDetailController.scrollKey,
-        controller: videoDetailController.scrollCtr,
+        key: videoDetailController.nestedKey,
+        controller: videoDetailController.nestedScrollController,
         scrollBehavior: const NoOverscrollIndicator(),
         pinnedHeaderSliverHeightBuilder: _pinnedHeaderSliverHeightBuilder,
-        headerSliverBuilder: (_, _) => _headerSliverBuilder(isPipMode),
+        headerSliverBuilder: (_, _) =>
+            _headerSliverBuilder(isPipMode, isFullScreen),
         body: MiniScaffold(
           key: videoDetailController.childKey,
           body: Column(
