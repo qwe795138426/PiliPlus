@@ -35,6 +35,9 @@ class VideoCardV extends StatefulWidget {
     this.navigationToken,
   });
 
+  static final shortFormat = DateFormat('M-d');
+  static final longFormat = DateFormat('yy-M-d');
+
   @override
   State<VideoCardV> createState() => _VideoCardVState();
 }
@@ -180,15 +183,12 @@ class _VideoCardVState extends State<VideoCardV> {
     );
   }
 
-  static final shortFormat = DateFormat('M-d');
-  static final longFormat = DateFormat('yy-M-d');
-
   Widget _coverInfo(BuildContext context) {
     final date = videoItem is RcmdVideoItemModel
         ? DateFormatUtils.dateFormat(
             videoItem.pubdate,
-            short: shortFormat,
-            long: longFormat,
+            short: VideoCardV.shortFormat,
+            long: VideoCardV.longFormat,
           )
         : '';
     final duration = videoItem.duration;
