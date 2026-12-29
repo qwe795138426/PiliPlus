@@ -7,19 +7,41 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 from deps import check, digest
 
-PLANS = {
-    'ci/piliplus-android-ink-finder116': ('59488e98069fedfbe9a932cf7f164c81b5199c6bd3b8825fe7993f9b8dd6792b', {
-        'visual_5681/search_dense': 5, 'visual_5681/search_flow': 26,
-        'visual_5681/recommend_flow': 5, 'pages/rcmd/navigation_scroll': 16,
-        'visual_5681/discovery': 23, 'visual_5681/library': 5,
-        'visual_5681/foundation': 11, 'visual_5681/playback': 18,
-        'visual_5681/reply_narrow': 7,
-    }),
+REF = 'refs/heads/ci/piliplus-android-stable196'
+PARENT = 'd2520b63fdb5ae90ac34690f6405a44e3b4b5ab5'
+EXPECTED = 'a0708e5a3d86d8f999d9c88a16639b398f224bc72fede453cb14d50cb95e767b'
+# Viewport manifest from the 100 decoded 5712 captures plus 9 idle/pressed pairs.
+VIEWPORTS = '173d4a2b30c840ee6e556cf3a3b5d01273269a3dd030d8529946b2dcd33db8db'
+VISUAL = {
+    'visual_5681/search_dense': 5, 'visual_5681/search_flow': 27,
+    'visual_5681/recommend_flow': 5, 'pages/rcmd/navigation_scroll': 16,
+    'visual_5681/discovery': 23, 'visual_5681/library': 5,
+    'visual_5681/foundation': 11, 'visual_5681/playback': 18,
+    'visual_5681/reply_narrow': 7,
 }
+BEHAVIOR = {
+    'utils/accounts/refresh': 7,
+    'utils/accounts/deleted_account': 12,
+    'pages/login/login_lifecycle': 5,
+    'pages/login/captcha_result': 2,
+    'utils/download_resume': 16,
+    'utils/download_representation': 13,
+    'utils/download_safety': 24,
+}
+PROBES = {
+    'encoding-cancel', 'stream-early-release', 'stream-paused', 'h2-early-hints',
+    'h2-terminal-hints', 'login-cookie-order', 'retry-cookie-isolation', 'retry-cancel',
+    'diagnostic-allowlist',
+    'rotation-valid', 'rotation-foreign-cookie', 'rotation-foreign-token', 'rotation-missing',
+    'rotation-duplicate', 'rotation-expired', 'retry-read', 'retry-write', 'retry-stream',
+    'retry-opt-out', 'retry-redirect', 'retry-certificate',
+}
+PLAN = VISUAL | BEHAVIOR
 CI_FILES = {'.github/workflows/pili-5695.yml', '.ci/pili5695/bootstrap.sh',
             '.ci/pili5695/deps.py', '.ci/pili5695/checks.py'}
 APP = Path('android/app/build.gradle.kts')
@@ -31,12 +53,17 @@ def output(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
-def identity():
-    env = os.environ
-    check(env.get('GITHUB_ACTIONS') == 'true' and env['GITHUB_REPOSITORY'] == 'qwe795138426/PiliPlus'
-          and env['GITHUB_EVENT_NAME'] == 'push' and env['GITHUB_REF_TYPE'] == 'branch', 'unexpected origin')
-    check(output('git', 'rev-parse', 'HEAD') == env['GITHUB_SHA'], 'wrong checkout')
-    return PLANS[env['GITHUB_REF_NAME']]
+def identity(env, event, head):
+    required = {
+        'GITHUB_ACTIONS': 'true', 'GITHUB_REPOSITORY': 'qwe795138426/PiliPlus',
+        'GITHUB_REPOSITORY_ID': '1491139921', 'GITHUB_ACTOR_ID': '40311028',
+        'GITHUB_EVENT_NAME': 'push', 'GITHUB_REF_TYPE': 'branch', 'GITHUB_REF': REF,
+        'GITHUB_RUN_ATTEMPT': '1', 'GITHUB_REF_NAME': REF.removeprefix('refs/heads/'), 'GITHUB_SHA': head,
+    }
+    check(all(env.get(k) == v for k, v in required.items()), 'unexpected workflow identity')
+    check(event['ref'] == REF and event['after'] == head and event['sender']['id'] == 40311028
+          and event['created'] is True and event['forced'] is False and event['deleted'] is False,
+          'expected one ordinary new branch push by owner')
 
 
 def fingerprint(files):
@@ -47,6 +74,8 @@ def fingerprint(files):
 def inputs(expected):
     paths = set(output('git', 'ls-files', '-z').rstrip('\0').split('\0'))
     check(fingerprint(paths) == expected, 'lane input mismatch')
+    check(not any(Path(p).suffix.lower() in {'.jks', '.keystore', '.p12', '.pfx', '.key', '.pem'}
+                  for p in paths), 'unexpected key material')
     check(not Path('android/key.properties').exists(), 'unexpected signing config')
     fixture = Path('test/visual_5681/reply_narrow_test.dart').read_text()
     source = Path('lib/pages/video/reply_reply/view.dart').read_text()
@@ -79,27 +108,72 @@ def count_events(events, expected):
     return len(seen)
 
 
-def tests(plan):
+def results_path():
+    return Path(os.environ['RUNNER_TEMP']) / 'suite-results.json'
+
+
+def tests():
+    # Only suite IDs and source locations belong in public diagnostics.
+    # Never stream application output, exceptions, or JSONL from account tests.
+    result = subprocess.run(['dart', 'tool/network_probe.dart'], capture_output=True, text=True)
+    lines = result.stdout.splitlines()
+    check(result.returncode == 0 and len(lines) == len(PROBES)
+          and set(lines) == {'PASS ' + name for name in PROBES}, 'offline probe failure or mismatch')
+    print('Passed offline probes:', len(lines), flush=True)
+    check(not results_path().exists() and not COUNTS.exists()
+          and not any(COUNTS.parent.glob('*.png')), 'stale test outputs')
     counts = {}
-    for name, expected in plan.items():
-        report = Path(os.environ['RUNNER_TEMP']) / (Path(name).name + '.jsonl')
-        check(not report.exists(), 'stale report')
-        path = f'test/{name}_test.dart'
-        print(f'::group::{path} ({expected})', flush=True)
-        result = subprocess.run(['flutter', '--no-version-check', 'test', '--no-pub', '-j', '1', '-r', 'expanded',
-                                 '--file-reporter', f'json:{report}', path])
-        print('::endgroup::', flush=True)
-        try:
-            result.check_returncode()
-            with report.open() as stream:
-                counts[name] = count_events((json.loads(line) for line in stream if line.strip()), expected)
-        except (OSError, ValueError, KeyError, subprocess.CalledProcessError, SystemExit) as error:
-            print(f'::error::{path}: {error}', flush=True)
+    with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp:
+        for name, expected in PLAN.items():
+            path = f'test/{name}_test.dart'
+            report = Path(tmp) / (Path(name).name + '.jsonl')
+            check(not report.exists(), 'stale report')
+            print(f'Running {path} ({expected})', flush=True)
+            result = subprocess.run(['flutter', '--no-version-check', 'test', '--no-pub', '-j', '1',
+                                     '-r', 'expanded', '--file-reporter', f'json:{report}', path],
+                                    text=True, capture_output=True)
+            try:
+                result.check_returncode()
+                with report.open() as stream:
+                    counts[name] = count_events((json.loads(line) for line in stream if line.strip()), expected)
+                print('Passed:', name, counts[name])
+            except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError, SystemExit):
+                locations = sorted(set(re.findall(re.escape(path) + r':(\d+:\d+)',
+                                                   result.stdout + '\n' + result.stderr)))
+                print(f'::error::{path} failed or incomplete; test locations: {locations[:12]}', flush=True)
     COUNTS.parent.mkdir(parents=True, exist_ok=True)
-    COUNTS.write_text(json.dumps(counts, indent=2) + '\n')
-    check(counts == plan, 'incomplete test set; no build')
+    COUNTS.write_text(json.dumps({k: counts[k] for k in VISUAL if k in counts}, indent=2) + '\n')
+    check(counts == PLAN, 'incomplete test set; no build')
     check_captures(COUNTS.parent)
-    print('Passed:', sum(counts.values()), counts)
+    results_path().write_text(json.dumps({'passed': counts, 'probes': sorted(PROBES)}))
+    print('Passed:', sum(counts.values()), 'Flutter tests, 118 captures')
+
+
+def analysis():
+    result = subprocess.run(['dart', 'analyze', '--format=machine', 'lib', 'test', 'tool/network_probe.dart'],
+                            capture_output=True, text=True)
+    totals = {'INFO': 0, 'WARNING': 0, 'ERROR': 0}
+    for line in result.stdout.splitlines():
+        severity = line.split('|', 1)[0]
+        if severity in totals:
+            totals[severity] += 1
+        if severity in {'WARNING', 'ERROR'}:
+            fields = line.split('|', 7)
+            if len(fields) == 8:
+                _, _, code, path, row, col, _, _ = fields
+                relative = os.path.relpath(path)
+                if (re.fullmatch(r'[A-Z0-9_]+', code) and row.isdigit() and col.isdigit()
+                        and re.fullmatch(r'(?:lib|test|tool)/[\w./-]+\.dart', relative)):
+                    print(severity, code, f'{relative}:{row}:{col}')
+    print('Analysis:', totals)
+    check(result.returncode == 0 and not totals['WARNING'] and not totals['ERROR'], 'analysis failed')
+
+
+def verified_results():
+    results = json.loads(results_path().read_text())
+    check(results == {'passed': PLAN, 'probes': sorted(PROBES)}, 'incomplete suite receipt')
+    check(json.loads(COUNTS.read_text()) == VISUAL, 'missing visual counts')
+    return results
 
 
 def check_captures(folder):
@@ -122,25 +196,30 @@ def check_captures(folder):
     for tag, w in [('byline-dark-320-10', 320), ('byline-oled-390-10', 390),
                    ('byline-light-520-16', 520), ('search-150-520', 520)]:
         required[tag + '.png'] = (w, 780)
-    images = {p.name for p in folder.glob('*.png')}
-    check(len(images) == 118 and sum(p.startswith('reply-narrow-') for p in images) == 7
-          and required.keys() <= images, 'incomplete ink captures')
-    for name, size in required.items():
-        with (folder / name).open('rb') as stream:
+    images = sorted(folder.glob('*.png'))
+    manifest = []
+    for image in images:
+        with image.open('rb') as stream:
             header = stream.read(24)
-        check(header[:8] == b'\x89PNG\r\n\x1a\n' and
-              (int.from_bytes(header[16:20]), int.from_bytes(header[20:24])) == size,
-              f'wrong viewport: {name}')
+        check(header[:8] == b'\x89PNG\r\n\x1a\n' and header[12:16] == b'IHDR', 'bad PNG')
+        size = int.from_bytes(header[16:20]), int.from_bytes(header[20:24])
+        if image.name in required:
+            check(required[image.name] == size, 'wrong viewport')
+        manifest.append(f'{image.name} {size[0]}x{size[1]}\n')
+    check(len(images) == 118 and digest(''.join(manifest).encode()) == VIEWPORTS,
+          'unexpected capture names or sizes')
 
 
 def version_code():
     check(output('git', 'rev-parse', '--is-shallow-repository') == 'false', 'full history required')
     code = int(output('git', 'rev-list', '--count', 'HEAD'))
-    check(5695 < code <= 2100000000, 'not an upgrade from 5695')
+    check(code == 5714 and output('git', 'show', '-s', '--format=%P', 'HEAD') == PARENT,
+          'unexpected version or parent')
     return code
 
 
 def unsigned():
+    verified_results()
     # Remove the full key reader and signing DSL only from the runner copy.
     check(digest(APP.read_bytes()) == '2808903b4f9de0e9578787b40399306810d26e40255eeb4a15475bd39712de05',
           'unexpected Android configuration')
@@ -173,8 +252,9 @@ def inspect_apk(path):
         return native
 
 
-def receipt(expected, plan):
-    check(json.loads(COUNTS.read_text()) == plan, 'missing counts')
+def receipt():
+    results = verified_results()
+    check_captures(COUNTS.parent)
     outputs = list(Path('build/app/outputs/flutter-apk').glob('*.apk'))
     check(len(outputs) == 1 and outputs[0].name == 'app-arm64-v8a-release.apk', 'unexpected output')
     apk = outputs[0]
@@ -198,7 +278,10 @@ def receipt(expected, plan):
         checksum = hashlib.file_digest(stream, 'sha256').hexdigest()
     data = {'repo': os.environ['GITHUB_REPOSITORY'], 'branch': os.environ['GITHUB_REF_NAME'], 'commit': sha,
             'tree': output('git', 'rev-parse', 'HEAD^{tree}'), 'run': os.environ['GITHUB_RUN_ID'],
-            'attempt': os.environ['GITHUB_RUN_ATTEMPT'], 'input_sha256': expected, 'passed': plan,
+            'attempt': os.environ['GITHUB_RUN_ATTEMPT'], 'input_sha256': EXPECTED, **results,
+            'parent': PARENT, 'pubspec_lock_sha256': digest(Path('pubspec.lock').read_bytes()),
+            'viewport_sha256': VIEWPORTS, 'visual_counts': VISUAL,
+            'png_sha256': {p.name: digest(p.read_bytes()) for p in sorted(COUNTS.parent.glob('*.png'))},
             'version_code': code, 'zipalign_4': True, 'package': meta.splitlines()[0], 'abi': 'arm64-v8a', 'libraries': native, 'signed': False,
             'gradle_overlay': {str(p): digest(p.read_bytes()) for p in [APP, WRAPPER]},
             'apk_sha256': checksum}
@@ -208,11 +291,14 @@ def receipt(expected, plan):
     (delivery/'SHA256SUMS').write_text(sums)
     print(sha, data['tree'], data['abi'], sums, sep='\n')
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
-        summary.write(f"Unsigned ARM64 / {sum(plan.values())} passed / `{sha}`\n\n```\n{sums}```\n")
+        summary.write(f"Unsigned ARM64 / {sum(PLAN.values())} Flutter + {len(PROBES)} probes passed / `{sha}`\n\n```\n{sums}```\n")
 
 
 if __name__ == '__main__':
-    expected, plan = identity()
+    head = output('git', 'rev-parse', 'HEAD')
+    identity(os.environ, json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text()), head)
     print('Full-history versionCode:', version_code())
-    {'inputs': lambda: inputs(expected), 'sdk': sdk, 'tests': lambda: tests(plan),
-     'unsigned': unsigned, 'receipt': lambda: receipt(expected, plan)}[sys.argv[1]]()
+    if sys.argv[1] in ('inputs', 'tests', 'unsigned'):
+        inputs(EXPECTED)
+    {'inputs': lambda: None, 'sdk': sdk, 'tests': tests, 'analysis': analysis,
+     'unsigned': unsigned, 'receipt': receipt}[sys.argv[1]]()

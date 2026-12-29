@@ -1,8 +1,8 @@
-name: PiliPlus 5695 isolated checks
+name: PiliPlus integrated unsigned ARM64 checks
 run-name: ${{ github.ref_name }} · ${{ github.sha }}
 on:
   push:
-    branches: [ci/piliplus-android-ink-finder116]
+    branches: [ci/piliplus-android-stable196]
 permissions:
   contents: read
 concurrency:
@@ -10,7 +10,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   candidate:
-    if: github.repository == 'qwe795138426/PiliPlus' && github.event.created && !github.event.deleted && !github.event.forced
+    if: >-
+      github.repository == 'qwe795138426/PiliPlus' && github.repository_id == '1491139921' &&
+      github.actor_id == '40311028' && github.event.sender.id == 40311028 &&
+      github.ref == 'refs/heads/ci/piliplus-android-stable196' && github.event.created &&
+      !github.event.deleted && !github.event.forced && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 85
     defaults:
@@ -44,14 +48,13 @@ jobs:
           pkg-config --exists gtk+-3.0 x11 xi
           pkg-config --cflags gtk+-3.0 x11 xi
           pkg-config --libs gtk+-3.0 x11 xi
-      - name: Real Flutter suites (no skips; exact per-file counts)
+      - name: Offline transport probes and real Flutter integration suites
         run: python3 -B .ci/pili5695/checks.py tests
       - name: Full analysis
-        run: dart analyze lib test
+        run: python3 -B .ci/pili5695/checks.py analysis
       - name: Build and verify unsigned ARM64 only
         id: arm
         run: |
-          python3 -B .ci/pili5695/checks.py inputs
           python3 -B .ci/pili5695/checks.py unsigned
           code=$(git rev-list --count HEAD)
           echo "code=$code" >> "$GITHUB_OUTPUT"
@@ -62,7 +65,7 @@ jobs:
       - name: Candidate (no keys, no release)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: unsigned-ink-finder116-${{ github.sha }}-${{ github.run_attempt }}
+          name: unsigned-stable196-${{ github.sha }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/delivery/PiliPlus-${{ steps.arm.outputs.code }}-arm64-v8a-unsigned.apk
             ${{ runner.temp }}/delivery/receipt.json

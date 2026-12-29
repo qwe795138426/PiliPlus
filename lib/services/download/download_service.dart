@@ -124,7 +124,8 @@ class DownloadService extends GetxService {
       }
     } on FileSystemException catch (error) {
       if (generation == _scanGeneration) {
-        if (kDebugMode) debugPrint('Download directory scan failed: $error');
+        // File/network exceptions can contain local paths and signed URLs.
+        if (kDebugMode) debugPrint('Scan failed: ${error.runtimeType}');
         SmartDialog.showToast('无法读取缓存目录');
       }
       return;
@@ -534,12 +535,12 @@ class DownloadService extends GetxService {
         );
 
         return true;
-      } catch (e) {
+      } catch (_) {
         if (!_valid(entry, attempt)) return false;
         if (!isUpdate) {
           _updateCurStatus(DownloadStatus.failDanmaku);
         }
-        if (kDebugMode) SmartDialog.showToast(e.toString());
+        if (kDebugMode) SmartDialog.showToast('弹幕下载失败');
         return false;
       }
     }
@@ -700,8 +701,8 @@ class DownloadService extends GetxService {
         return true;
       }
       return false;
-    } catch (e, s) {
-      if (kDebugMode) debugPrint('$e\n\n$s');
+    } catch (e) {
+      if (kDebugMode) debugPrint('Play info failed: ${e.runtimeType}');
       return false;
     }
   }
@@ -719,8 +720,8 @@ class DownloadService extends GetxService {
         if (!file.existsSync()) await file.create(recursive: true);
         await file.writeAsBytes(bytes);
       });
-    } catch (e, s) {
-      if (kDebugMode) debugPrint('$e\n\n$s');
+    } catch (e) {
+      if (kDebugMode) debugPrint('Subtitle failed: ${e.runtimeType}');
     }
   }
 
@@ -827,8 +828,8 @@ class DownloadService extends GetxService {
       if (entry.pageData != null && Pref.enableSponsorBlock) {
         try {
           await updateUgcSegments(entry, attempt: attempt);
-        } catch (error) {
-          if (kDebugMode) debugPrint('Download segments unavailable: $error');
+        } catch (e) {
+          if (kDebugMode) debugPrint('Segments failed: ${e.runtimeType}');
         }
       }
 
@@ -860,12 +861,12 @@ class DownloadService extends GetxService {
         await videoDir.create(recursive: true);
         await _startTracks(entry, mediaFileInfo, videoDir);
       });
-    } catch (e, s) {
+    } catch (e) {
       await _commit(entry, attempt, () async {
         await _stopTracks(isDelete: false);
         _updateCurStatus(e is DownloadStatus ? e : DownloadStatus.failPlayUrl);
         nextDownload();
-        if (kDebugMode) debugPrint('get download url error: $e\n\n$s');
+        if (kDebugMode) debugPrint('Media start failed: ${e.runtimeType}');
       });
     }
   }

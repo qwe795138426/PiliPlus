@@ -14,6 +14,7 @@ import 'package:PiliPlus/common/widgets/video_popup_menu.dart';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/init.dart';
+import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/pages/search_panel/all/controller.dart';
 import 'package:PiliPlus/pages/search_panel/all/view.dart';
 import 'package:PiliPlus/pages/search_panel/all/widgets/activity.dart';
@@ -21,7 +22,8 @@ import 'package:PiliPlus/pages/search_panel/pgc/widgets/item.dart';
 import 'package:PiliPlus/pages/search_result/view.dart';
 import 'package:PiliPlus/router/video_detail_route.dart';
 import 'package:PiliPlus/services/account_service.dart';
-import 'package:PiliPlus/utils/accounts/account.dart' show NoAccount;
+import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -53,6 +55,7 @@ class _Call {
     bool mixed = false,
     bool empty = false,
     int videoCount = 30,
+    String? csrf,
   }) {
     final videos = List.generate(
       empty ? 0 : videoCount,
@@ -74,7 +77,16 @@ class _Call {
         'description': 'fixture',
       },
     );
-    response.complete(
+    void complete(dio.ResponseBody body) {
+      if (csrf != null) {
+        body.headers['set-cookie'] = [
+          'bili_jct=$csrf; Domain=.bilibili.com; Path=/',
+        ];
+      }
+      response.complete(body);
+    }
+
+    complete(
       _json({
         'numResults': videos.length,
         'result': path == Api.searchAll
@@ -133,6 +145,7 @@ class _Local implements dio.HttpClientAdapter {
   static bool pendingAnonymousInit = false;
 
   final calls = <_Call>[];
+  void Function(dio.RequestOptions)? onSearch;
   final unexpected = <String>[];
   int lookups = 0;
   @override
@@ -170,6 +183,7 @@ class _Local implements dio.HttpClientAdapter {
       q['search_type'].toString(),
     );
     calls.add(c);
+    onSearch?.call(opts);
     return c.response.future;
   }
 
@@ -191,6 +205,7 @@ Future<_Local> _open(
   Brightness mode,
   bool oled, {
   double cardWidth = 240,
+  Future<void> Function(_Local)? beforeSearch,
 }) async {
   await GStorage.setting.putAll({
     SettingBoxKey.smallCardWidth: cardWidth,
@@ -208,6 +223,7 @@ Future<_Local> _open(
     Request.dio.httpClientAdapter = previous;
     expect(stub.unexpected, isEmpty);
   });
+  if (beforeSearch != null) await beforeSearch(stub);
   Get.put(AccountService());
   await pumpVisual(
     t,
@@ -383,6 +399,77 @@ void main() {
       await settleVisualImages(t);
     });
   }
+
+  testWidgets('late unsorted search cannot undo a same-ID login or sort', (
+    t,
+  ) async {
+    LoginAccount session(String value) => LoginAccount(
+      cookieJar: BiliCookieJar.fromJson({
+        'DedeUserID': '123',
+        'bili_jct': value,
+      }),
+      buvid: 'search-fixture',
+    )..activated = true;
+
+    final old = session('old');
+    final fresh = session('fresh');
+    final sent = <Object?>[];
+    final cookies = <Object?>[];
+    final stub = await _open(
+      t,
+      390,
+      1.3,
+      Brightness.dark,
+      true,
+      beforeSearch: (http) async {
+        // Install the production binding only after swapping in the local
+        // transport. Search uses the recommend role, not the main login.
+        Request.installAccountManager();
+        _Local.pendingAnonymousInit = true;
+        final previous = Accounts.get(AccountType.recommend);
+        addTearDown(() {
+          Request.dio.interceptors.remove(Request.accountManager);
+          Accounts.accountMode[AccountType.recommend.index] = previous;
+          _Local.pendingAnonymousInit = false;
+        });
+        await old.onChange();
+        await Accounts.set(AccountType.recommend, old);
+        http.onSearch = (request) {
+          sent.add(request.extra['account']);
+          cookies.add(request.headers['cookie']);
+        };
+      },
+    );
+    expect(sent.single, same(old));
+    expect(cookies.single, contains('bili_jct=old'));
+    await fresh.onChange();
+    await t.tap(find.text('播放多'));
+    await _frames(t);
+    expect(stub.calls, hasLength(2));
+    expect(stub.calls.last.path, Api.searchByType);
+    expect(stub.calls.last.order, 'click');
+    expect(sent.last, same(fresh));
+    expect(cookies.last, contains('bili_jct=fresh'));
+    expect(cookies.last, isNot(contains('bili_jct=old')));
+
+    stub.calls.last.send('fresh', csrf: 'rotated');
+    await _frames(t);
+    expect(fresh.csrf, 'rotated');
+    stub.calls.first.send('obsolete', empty: true, csrf: 'late');
+    await _frames(t);
+    expect(stub.calls, hasLength(2));
+    expect(Accounts.get(AccountType.recommend), same(fresh));
+    expect(Accounts.account.get('123'), same(fresh));
+    expect(fresh.csrf, 'rotated');
+    expect(old.cookieJar.toJson()['bili_jct'], 'old');
+    expect(find.text('综合 30'), findsOneWidget);
+    expect(
+      t.widget<VideoCardH>(find.byType(VideoCardH).first).videoItem.title,
+      startsWith('fresh'),
+    );
+    _expectByline(t, showDate: true);
+    await settleVisualImages(t);
+  });
 }
 
 SearchAllController _controller(WidgetTester t) {

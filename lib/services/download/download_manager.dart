@@ -53,8 +53,7 @@ class DownloadManager {
       onDone(error);
       return;
     } finally {
-      // Dio wraps the response stream; cancelling its listener alone does not
-      // cancel the adapter subscription on early exits (including valid 416).
+      // Also cancel pending transport work if we exit before subscribing.
       _cancelToken.cancel();
     }
     onDone();

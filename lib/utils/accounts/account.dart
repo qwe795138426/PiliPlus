@@ -5,9 +5,9 @@ import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/refresh.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
-import 'package:PiliPlus/services/logger.dart' show logger;
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/grpc_headers.dart';
+import 'package:PiliPlus/utils/accounts/session_rotation.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/login_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -104,25 +104,61 @@ class LoginAccount extends Account {
     'x-bili-aurora-eid': IdUtils.genAuroraEid(mid),
   };
 
+  Map<String, String>? _grpcHeaders;
   @override
-  late final Map<String, String> grpcHeaders = GrpcHeaders.newHeaders(this);
+  Map<String, String> get grpcHeaders =>
+      _grpcHeaders ??= GrpcHeaders.newHeaders(this);
 
+  // Refresh and Set-Cookie both replace entries in this jar.
   @override
-  late final String csrf =
-      cookieJar.domainCookies['bilibili.com']!['/']!['bili_jct']!.cookie.value;
+  String get csrf => _hasDelete
+      ? ''
+      : cookieJar
+            .domainCookies['bilibili.com']!['/']!['bili_jct']!
+            .cookie
+            .value;
 
   bool _hasDelete = false;
+  bool get isDeleted => _hasDelete;
+
+  // Identity matters: account equality only compares numeric IDs.
+  bool get ownsSession => !_hasDelete && identical(_box.get(_midStr), this);
+
+  // Revoke before Hive yields (clear waits for its backend before dropping
+  // the in-memory keys). A failed write can roll the old value back.
+  static Future<void> retireDuring(
+    Iterable<LoginAccount> accounts,
+    Future<void> Function() write,
+  ) async {
+    final retired = accounts.where((a) => a.ownsSession).toList();
+    for (final a in retired) {
+      a._hasDelete = true;
+    }
+    try {
+      await write();
+    } catch (_) {
+      for (final a in retired) {
+        if (identical(a._box.get(a._midStr), a)) a._hasDelete = false;
+      }
+      rethrow;
+    }
+  }
 
   @override
-  Future<void> delete() {
+  Future<void> delete() async {
+    if (!ownsSession) return;
     _hasDelete = true;
-    return Future.wait([cookieJar.deleteAll(), _box.delete(_midStr)]);
+    await Future.wait([cookieJar.deleteAll(), _box.delete(_midStr)]);
   }
 
   @override
   Future<void>? onChange() {
     if (_hasDelete) return null;
-    return _box.put(_midStr, this);
+    final old = _box.get(_midStr);
+    if (old == null || identical(old, this)) return _box.put(_midStr, this);
+    // All three login paths save the new instance through onChange().
+    type.addAll(old.type);
+    return Accounts.replaceLogins({_midStr: this});
   }
 
   @override
@@ -166,84 +202,59 @@ class LoginAccount extends Account {
 
   static int get _nowInSeconds => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
-  Future<void> refreshTokenIfNeeded([_]) async {
+  Future<void>? _refreshing;
+
+  Future<void> refreshTokenIfNeeded([_]) =>
+      _refreshing ??= _refreshIfNeeded().whenComplete(() {
+        _refreshing = null;
+      });
+
+  Future<void> _refreshIfNeeded() async {
     try {
+      if (!ownsSession) return;
       var expiresIn = _expiresIn;
-      if (kDebugMode) {
-        logger.i('$mid expiresIn: $expiresIn');
-      }
       if (expiresIn == null) {
         final oauthInfo = await RefreshHttp.oauthInfo(this);
+        if (!ownsSession) return;
         if (oauthInfo case Success(:final response)) {
           _expiresIn = expiresIn =
               _nowInSeconds + (response['expires_in'] as int);
           await onChange();
         }
       }
-      if (expiresIn == null) return;
+      if (!ownsSession || expiresIn == null) return;
 
       final expiresInDays =
           (expiresIn - _nowInSeconds) / Duration.secondsPerDay;
-      if (kDebugMode) {
-        logger.i('$mid expiresInDays: $expiresInDays');
-      }
       if (expiresInDays < 5) {
         final refreshToken = await RefreshHttp.refreshToken(this);
+        if (!ownsSession) return;
 
         if (refreshToken case Success(:final response)) {
-          if (response['status'] != 0) return;
-
-          final cookie_info = response['cookie_info'] as Map;
-          final cookies = cookie_info['cookies'] as List;
-          final SESSDATA =
-              cookies.firstWhere((e) => e['name'] == 'SESSDATA')['value']
-                  as String;
-
+          final rotation = SessionRotation.parse(response, mid);
+          if (rotation == null) return;
           final confirm = await RefreshHttp.confirmRefresh(
             this,
-            session: SESSDATA,
+            session: rotation.cookies['SESSDATA']!.value,
           );
-          if (confirm.isSuccess) {
-            final nowInSeconds = _nowInSeconds;
-
-            final token_info = response['token_info'] as Map;
-            final accessKey = token_info['access_token'] as String;
-            final refresh = token_info['refresh_token'] as String;
-            final expires_in = token_info['expires_in'] as int;
-
-            _accessKey = accessKey;
-            _refresh = refresh;
-            _expiresIn = nowInSeconds + expires_in;
-
-            final domainCookies = (cookieJar.domainCookies['bilibili.com'] ??= {
-              '/': {},
-            })['/']!;
-
-            void onSaveCookie({required String key, required String value}) {
-              domainCookies[key] = SerializableCookie(
-                Cookie(key, value)..setBiliDomain(),
+          if (ownsSession && confirm.isSuccess) {
+            final now = _nowInSeconds;
+            final domain = cookieJar.domainCookies['bilibili.com'] ??= {};
+            final cookies = domain['/'] ??= {};
+            rotation.cookies['b_nut'] = Cookie('b_nut', now.toString());
+            for (final entry in rotation.cookies.entries) {
+              cookies[entry.key] = SerializableCookie(
+                entry.value..setBiliDomain(),
               );
             }
-
-            onSaveCookie(key: 'SESSDATA', value: SESSDATA);
-            for (final cookie in cookies) {
-              final value = cookie['value'];
-              switch (cookie['name']) {
-                case 'bili_jct':
-                  onSaveCookie(key: 'bili_jct', value: value);
-                case 'DedeUserID':
-                  onSaveCookie(key: 'DedeUserID', value: value);
-                case 'DedeUserID__ckMd5':
-                  onSaveCookie(key: 'DedeUserID__ckMd5', value: value);
-                case 'sid':
-                  onSaveCookie(key: 'sid', value: value);
-              }
-            }
-            onSaveCookie(key: 'b_nut', value: nowInSeconds.toString());
+            _accessKey = rotation.access;
+            _refresh = rotation.refresh;
+            _expiresIn = now + rotation.lifetime;
+            _grpcHeaders = null;
 
             await onChange();
 
-            if (type.contains(AccountType.main)) {
+            if (ownsSession && type.contains(AccountType.main)) {
               await LoginUtils.setWebCookie(this);
             }
           }

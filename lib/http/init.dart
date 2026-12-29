@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/http/network_diagnostics.dart';
 import 'package:PiliPlus/http/retry_interceptor.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -19,7 +20,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:dio_http2_adapter/dio_http2_adapter.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, listEquals;
+import 'package:flutter/foundation.dart'
+    show debugPrint, kDebugMode, listEquals;
 
 class Request {
   static final gzip = ZLibDecoder(gzip: true);
@@ -34,10 +36,15 @@ class Request {
       _http11Dio ??= _enableHttp2 ? _cloneHttp11Dio() : dio;
   factory Request() => _instance;
 
-  /// 设置cookie
-  static void setCookie() {
+  // Keep interceptor setup separate from account activation and WebView I/O.
+  static void installAccountManager() {
     accountManager = AccountManager();
     dio.interceptors.add(accountManager);
+  }
+
+  /// 设置cookie
+  static void setCookie() {
+    installAccountManager();
     Accounts.refresh();
     LoginUtils.setWebCookie();
 
@@ -234,16 +241,7 @@ class Request {
       );
     }
 
-    // 日志拦截器 输出请求、响应内容
-    if (kDebugMode) {
-      dio.interceptors.add(
-        LogInterceptor(
-          request: false,
-          requestHeader: false,
-          responseHeader: false,
-        ),
-      );
-    }
+    if (kDebugMode) dio.interceptors.add(networkDiagnostics(debugPrint));
 
     dio
       ..transformer = BackgroundTransformer()

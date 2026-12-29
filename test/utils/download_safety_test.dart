@@ -8,6 +8,7 @@ import 'package:PiliPlus/services/download/download_manager.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 
 class _Response {
@@ -287,6 +288,30 @@ void main() {
     expect(file.readAsBytesSync(), bytes);
     expect(root.listSync().single.path, file.path);
   }
+
+  test('media failure logs its stage without signed URL or stack', () async {
+    final service = _Service()..blockMedia = true;
+    final entry = service.enqueue(31)..audioOnly = true;
+    final pending = service.queueDownload(entry);
+    await service.blocked.future.timeout(const Duration(seconds: 3));
+    final messages = <String>[];
+    final previous = debugPrint;
+    debugPrint = (message, {wrapWidth}) => messages.add(message ?? '');
+    try {
+      service.unblock.completeError(
+        StateError('https://example.invalid/video?sig=fixture-private'),
+        StackTrace.fromString('fixture-private-stack'),
+      );
+      await pending.timeout(const Duration(seconds: 3));
+    } finally {
+      debugPrint = previous;
+    }
+    expect(entry.status, DownloadStatus.failPlayUrl);
+    expect(service.starts, [31]);
+    expect(service.tracks, isEmpty);
+    expect(messages, contains('Media start failed: StateError'));
+    expect(messages.join(), isNot(contains('fixture-private')));
+  });
 
   test('audio-only queue skips danmaku and starts just one track', () async {
     final service = _Service()..blockDanmaku = true;
