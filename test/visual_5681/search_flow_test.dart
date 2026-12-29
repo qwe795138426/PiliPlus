@@ -12,6 +12,7 @@ import 'package:PiliPlus/common/widgets/video_card/horizontal_layout.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliPlus/common/widgets/video_popup_menu.dart';
 import 'package:PiliPlus/http/api.dart';
+import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/pages/search_panel/all/controller.dart';
 import 'package:PiliPlus/pages/search_panel/all/view.dart';
@@ -20,6 +21,7 @@ import 'package:PiliPlus/pages/search_panel/pgc/widgets/item.dart';
 import 'package:PiliPlus/pages/search_result/view.dart';
 import 'package:PiliPlus/router/video_detail_route.dart';
 import 'package:PiliPlus/services/account_service.dart';
+import 'package:PiliPlus/utils/accounts/account.dart' show NoAccount;
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -125,6 +127,9 @@ final _season = {
 };
 
 class _Local implements dio.HttpClientAdapter {
+  // AnonymousAccount initializes once per isolate, not once per menu.
+  static bool pendingAnonymousInit = false;
+
   final calls = <_Call>[];
   final unexpected = <String>[];
   int lookups = 0;
@@ -134,6 +139,13 @@ class _Local implements dio.HttpClientAdapter {
     Stream<Uint8List>? body,
     Future<void>? cancel,
   ) {
+    if (pendingAnonymousInit &&
+        opts.method == 'GET' &&
+        opts.extra['account'] is NoAccount &&
+        opts.uri.toString() == '${HttpString.apiBaseUrl}/x/frontend/finger/spi') {
+      pendingAnonymousInit = false;
+      return Future.value(_json({'b_3': 'fixture-3', 'b_4': 'fixture-4'}));
+    }
     if (opts.path == Api.ab2c) {
       lookups++;
       return Future.value(
@@ -466,6 +478,7 @@ void _navigationCase() {
 // Grid.smallCardWidth is a static final preference. Run via a separate test file.
 void denseGridCases() {
   registerVisualFixtures();
+  _Local.pendingAnonymousInit = true;
   for (final (w, k, columns) in [
     (333.0, 1.0, 1),
     (360.0, 1.6, 1),
@@ -507,6 +520,7 @@ void denseGridCases() {
       ]) {
         await t.tapAt(point);
         await _frames(t);
+        expect(_Local.pendingAnonymousInit, isFalse);
         expect(find.text(IdUtils.av2bv(100)), findsOneWidget);
         Get.back();
         await _frames(t);
