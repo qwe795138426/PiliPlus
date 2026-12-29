@@ -47,41 +47,27 @@ class _RcmdPageState extends State<RcmdPage>
   Widget build(BuildContext context) {
     super.build(context);
     final colorScheme = ColorScheme.of(context);
-    final dark = colorScheme.brightness == Brightness.dark;
-    final child = CardTheme(
-      data: CardTheme.of(context).copyWith(
-        color: dark
-            ? colorScheme.surfaceContainer
-            : colorScheme.surfaceContainerLowest,
-        shape: const RoundedRectangleBorder(borderRadius: Style.mdRadius),
-      ),
-      child: ColoredBox(
-        color: dark
-            ? colorScheme.surface
-            : Color.alphaBlend(
-                colorScheme.onSurface.withValues(alpha: 0.045),
-                colorScheme.surface,
+    final child = ColoredBox(
+      color: colorScheme.surface,
+      child: refreshIndicator(
+        key: controller.refreshKey,
+        onRefresh: controller.onRefresh,
+        child: CustomScrollView(
+          controller: controller.scrollController,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: const .fromLTRB(
+                Style.cardSpace,
+                Style.cardSpace,
+                Style.cardSpace,
+                100,
               ),
-        child: refreshIndicator(
-          key: controller.refreshKey,
-          onRefresh: controller.onRefresh,
-          child: CustomScrollView(
-            controller: controller.scrollController,
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverPadding(
-                padding: const .fromLTRB(
-                  Style.cardSpace,
-                  Style.cardSpace,
-                  Style.cardSpace,
-                  100,
-                ),
-                sliver: Obx(
-                  () => _buildBody(colorScheme, controller.loadingState.value),
-                ),
+              sliver: Obx(
+                () => _buildBody(colorScheme, controller.loadingState.value),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

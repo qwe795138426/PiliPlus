@@ -25,9 +25,11 @@ import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/models_new/live/live_feed_index/card_data_list_item.dart';
+import 'package:PiliPlus/pages/dynamics/widgets/author_panel.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/dynamic_panel.dart';
 import 'package:PiliPlus/pages/live/widgets/live_item_app.dart';
 import 'package:PiliPlus/pages/live/widgets/live_card_layout.dart';
+import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/grid.dart' show Grid;
 import 'package:PiliPlus/pages/rcmd/view.dart';
 import 'package:PiliPlus/pages/search/view.dart';
@@ -549,23 +551,146 @@ void main() {
       );
       await saveVisual(tester, 'feed-5686-$mode');
       expect(find.text('巷口书店'), findsOneWidget);
-      final cards = find.byWidgetPredicate(
-        (w) =>
-            w is Material &&
-            w.shape is RoundedRectangleBorder &&
-            (w.shape! as RoundedRectangleBorder).side != BorderSide.none,
+      final cards = find.ancestor(
+        of: find.byType(AuthorPanel),
+        matching: find.byWidgetPredicate(
+          (w) => w is Material && w.shape is RoundedRectangleBorder,
+        ),
       );
       expect(cards, findsNWidgets(2));
       final canvas = tester
           .widget<Scaffold>(find.byType(Scaffold))
           .backgroundColor!;
-      expect(tester.widget<Material>(cards.first).color, isNot(canvas));
+      final colors = ColorScheme.of(tester.element(cards.first));
+      expect(canvas, colors.surface);
       if (mode == 'oled') expect(canvas, Colors.black);
-      expect(
-        tester.getTopLeft(cards.last).dy - tester.getBottomLeft(cards.first).dy,
-        8,
-      );
+      for (final card in tester.widgetList<Material>(cards)) {
+        expect(card.color, isNot(canvas));
+        expect(card.color, colors.surfaceContainer);
+        expect(card.elevation, 0);
+        final shape = card.shape! as RoundedRectangleBorder;
+        expect(shape.borderRadius, BorderRadius.circular(12));
+        if (mode == 'oled') {
+          expect(shape.side.width, 0.8);
+          expect(shape.side.color.a, inExclusiveRange(0, 0.6));
+        } else {
+          expect(shape.side, BorderSide.none);
+        }
+      }
+      final rects = [tester.getRect(cards.first), tester.getRect(cards.last)]
+        ..sort((a, b) => a.top.compareTo(b.top));
+      expect(rects.last.top - rects.first.bottom, 8);
     });
+  }
+
+  for (final mode in ['light', 'dark', 'oled']) {
+    for (final size in [const Size(320, 680), const Size(680, 320)]) {
+      final tag = 'forward-$mode-${size.width.toInt()}';
+      testWidgets('$tag: nested byline, original route and saved time', (t) async {
+        const name = '水岸观察室沿着城市的水岸发现日常里的另一种风景';
+        final original = _dynamicFixture(note: true);
+        original.modules.moduleAuthor!
+          ..mid = 73
+          ..name = name
+          ..pubTs = visualTimestamp;
+        final post = _dynamicFixture(note: true)
+          ..idStr = 'forward'
+          ..type = 'DYNAMIC_TYPE_FORWARD'
+          ..orig = original;
+        final saving = ValueNotifier(false);
+        addTearDown(saving.dispose);
+        final right = size.width > size.height ? 24.0 : 0.0;
+        t.view
+          ..viewPadding = FakeViewPadding(right: right)
+          ..padding = FakeViewPadding(right: right);
+        addTearDown(() {
+          t.view
+            ..resetViewPadding()
+            ..resetPadding();
+        });
+        await pumpVisual(
+          t,
+          size: size,
+          textScale: 1.6,
+          brightness: mode == 'light' ? Brightness.light : Brightness.dark,
+          pureBlack: mode == 'oled',
+          reducedMotion: true,
+          home: Scaffold(
+            body: SafeArea(
+              child: ListView(
+                children: [
+                  ValueListenableBuilder<bool>(
+                    valueListenable: saving,
+                    builder: (_, save, _) => DynamicPanel(
+                      item: post,
+                      isSave: save,
+                      isDetail: save,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          getPages: [
+            GetPage(
+              name: '/member',
+              page: () => Scaffold(body: Text('member ${Get.parameters['mid']}')),
+            ),
+            GetPage(
+              name: '/dynamicDetail',
+              page: () => Scaffold(
+                body: Text('original ${Get.arguments['item'].idStr}'),
+              ),
+            ),
+          ],
+        );
+        final byline = find.text('@$name');
+        final date = find.text(DateFormatUtils.dateFormat(visualTimestamp));
+        final colors = ColorScheme.of(t.element(byline));
+        expect(colors.brightness, mode == 'light' ? Brightness.light : Brightness.dark);
+        if (mode == 'oled') expect(colors.surface, Colors.black);
+        expect(t.widget<Text>(date).style!.color, colors.onSurfaceVariant);
+        final hit = t.element(byline).findAncestorWidgetOfExactType<InkWell>()!;
+        final target = find.byWidget(hit);
+        expect(t.getSize(target).height, greaterThanOrEqualTo(44));
+        expect(t.getSize(target).width, greaterThanOrEqualTo(44));
+        expect(t.getRect(target).overlaps(t.getRect(date)), isFalse);
+        if (size.width == 320) {
+          expect(t.getRect(date).top, greaterThanOrEqualTo(t.getRect(target).bottom));
+        }
+        await saveVisual(t, tag);
+        await t.ensureVisible(byline);
+        await t.pumpAndSettle();
+        await t.tap(byline);
+        await t.pumpAndSettle();
+        expect(find.text('member 73'), findsOneWidget);
+        Get.back();
+        await t.pumpAndSettle();
+        await t.ensureVisible(date);
+        await t.pumpAndSettle();
+        await t.tap(date);
+        await t.pumpAndSettle();
+        expect(find.text('original dynamic-note'), findsOneWidget);
+        Get.back();
+        await t.pumpAndSettle();
+        saving.value = true;
+        await t.pump();
+        final timestamp = find.text(DateFormatUtils.format(
+          visualTimestamp,
+          format: DateFormatUtils.longFormatDs,
+        ));
+        expect(date, findsNothing);
+        await t.ensureVisible(timestamp);
+        await t.pumpAndSettle();
+        for (final label in [byline, timestamp]) {
+          final rect = t.getRect(label);
+          expect(rect.left, greaterThanOrEqualTo(0));
+          expect(rect.right, lessThanOrEqualTo(size.width - right));
+        }
+        expect(t.getRect(byline).overlaps(t.getRect(timestamp)), isFalse);
+        await saveVisual(t, '$tag-saved');
+      });
+    }
   }
 
   testWidgets('dynamics card keeps expand callback and content hierarchy', (

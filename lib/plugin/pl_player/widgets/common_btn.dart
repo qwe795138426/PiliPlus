@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/style.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ComBtn extends StatelessWidget {
@@ -15,8 +16,8 @@ class ComBtn extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     this.onSecondaryTap,
-    this.width = 44,
-    this.height = 44,
+    this.width = Style.actionExtent,
+    this.height = Style.actionExtent,
     this.tooltip,
   });
 
@@ -25,14 +26,19 @@ class ComBtn extends StatelessWidget {
     final child = Semantics(
       button: true,
       child: SizedBox(
-        width: width < 44 ? 44 : width,
-        height: height < 44 ? 44 : height,
-        child: GestureDetector(
-          onTap: onTap,
-          onLongPress: onLongPress,
-          onSecondaryTap: onSecondaryTap,
-          behavior: HitTestBehavior.opaque,
-          child: Center(child: icon),
+        width: width < Style.actionExtent ? Style.actionExtent : width,
+        height: height < Style.actionExtent ? Style.actionExtent : height,
+        // Paint feedback above the video, not on the scaffold behind it.
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: Style.mdRadius,
+            enableFeedback: false,
+            onTap: onTap,
+            onLongPress: onLongPress,
+            onSecondaryTap: onSecondaryTap,
+            child: Center(child: icon),
+          ),
         ),
       ),
     );

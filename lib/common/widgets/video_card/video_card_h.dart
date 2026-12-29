@@ -119,6 +119,38 @@ class VideoCardH extends StatelessWidget {
     );
   }
 
+  Widget _byline(ThemeData theme, String date) {
+    final name = videoItem.owner.name ?? '';
+    final label = date.isEmpty || name.isEmpty ? '$name$date' : '$name  ·  $date';
+    final style = theme.textTheme.labelMedium!.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    if (!insetByList || date.isEmpty || name.isEmpty) {
+      return Text(label, maxLines: 1, overflow: .ellipsis, style: style);
+    }
+    // Treat the date as a unit. Leave room for the author before showing
+    // it, and always include both fields for accessibility.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final em = MediaQuery.textScalerOf(context).scale(style.fontSize!);
+        final showDate = constraints.maxWidth >= (4 + date.length) * em;
+        final author = Text(name, maxLines: 1, overflow: .ellipsis, style: style);
+        return Semantics(
+          label: label,
+          excludeSemantics: true,
+          child: showDate
+              ? Row(
+                  children: [
+                    Flexible(child: author),
+                    Text('  ·  $date', style: style),
+                  ],
+                )
+              : author,
+        );
+      },
+    );
+  }
+
   Widget content(ThemeData theme) {
     final date = DateFormatUtils.dateFormat(videoItem.pubdate!);
     return Column(
@@ -160,14 +192,7 @@ class VideoCardH extends StatelessWidget {
                 ),
         ),
         if (!insetByList) const SizedBox(height: 3),
-        Text(
-          '${videoItem.owner.name}${date.isEmpty ? '' : '  ·  $date'}',
-          maxLines: 1,
-          overflow: .ellipsis,
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
+        _byline(theme, date),
         Row(
           children: [
             Expanded(

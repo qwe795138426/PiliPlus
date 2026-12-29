@@ -12,10 +12,11 @@ import zipfile
 from deps import check, digest
 
 PLANS = {
-    'ci/piliplus-android-combined72': ('54df3e57285540eeb6a1a4c4e99ec5e7aa60c3143e45291596657c00ea73d571', {
+    'ci/piliplus-android-tonal99': ('0a6a8d72a578202eac94adb22044b20c1c461c50e88a33a60fab4d3b7a5f6341', {
         'visual_5681/search_dense': 5, 'visual_5681/search_flow': 17,
         'visual_5681/recommend_flow': 5, 'pages/rcmd/navigation_scroll': 16,
-        'visual_5681/discovery': 17, 'visual_5681/library': 5,
+        'visual_5681/discovery': 23, 'visual_5681/library': 5,
+        'visual_5681/foundation': 11, 'visual_5681/playback': 10,
         'visual_5681/reply_narrow': 7,
     }),
 }
@@ -98,8 +99,20 @@ def tests(plan):
     COUNTS.write_text(json.dumps(counts, indent=2) + '\n')
     check(counts == plan, 'incomplete test set; no build')
     images = list(COUNTS.parent.glob('*.png'))
-    check(len(images) == 64 and sum(p.name.startswith('reply-narrow-') for p in images) == 7,
-          'expected 57 flow and 7 reply captures')
+    required = {f'forward-{mode}-{width}{suffix}.png'
+                for mode in ('light', 'dark', 'oled') for width in (320, 680)
+                for suffix in ('', '-saved')}
+    required.add('playback-pressed.png')
+    check(len(images) == 92 and sum(p.name.startswith('reply-narrow-') for p in images) == 7
+          and required <= {p.name for p in images}, 'incomplete tonal captures')
+    for path in images:
+        if path.name in required:
+            with path.open('rb') as stream:
+                header = stream.read(24)
+            size = (680, 320) if '-680' in path.name else (320, 680)
+            check(header[:8] == b'\x89PNG\r\n\x1a\n' and
+                  (int.from_bytes(header[16:20]), int.from_bytes(header[20:24])) == size,
+                  f'wrong viewport: {path.name}')
     print('Passed:', sum(counts.values()), counts)
 
 

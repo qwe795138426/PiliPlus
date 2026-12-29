@@ -98,6 +98,20 @@ void main() {
         find.descendant(of: card, matching: find.textContaining('沿着城市')),
       );
       final box = t.getRect(card);
+      final theme = CardTheme.of(t.element(card));
+      final colors = ColorScheme.of(t.element(card));
+      expect(theme.color, colors.surfaceContainer);
+      expect(theme.color, isNot(colors.surface));
+      expect(theme.elevation, 0);
+      final shape = theme.shape! as RoundedRectangleBorder;
+      expect(shape.borderRadius, BorderRadius.circular(12));
+      if (oled) {
+        expect(colors.surface, Colors.black);
+        expect(shape.side.width, 0.8);
+        expect(shape.side.color.a, inExclusiveRange(0, 0.6));
+      } else {
+        expect(shape.side, BorderSide.none);
+      }
       debugPrint('skeleton=$sk card=$box cover=$cover title=$title menu=$menu');
       expect(box, sk);
       expect(cover.topLeft, box.topLeft);

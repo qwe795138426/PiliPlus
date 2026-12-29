@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/dyn_content.dart';
@@ -38,7 +39,7 @@ Widget forwardPanel(
             isSave: isSave,
           ),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: Style.compactSpace),
         ...dynContent(
           context,
           theme: theme,
@@ -114,20 +115,29 @@ Widget _forwardAuthor({
   required bool isSave,
 }) {
   final isNormalAuth = moduleAuthor.type == 'AUTHOR_TYPE_NORMAL';
+  final author = Text(
+    '${isNormalAuth ? '@' : ''}${moduleAuthor.name}',
+    style: TextStyle(color: theme.colorScheme.primary),
+  );
   return Wrap(
-    spacing: 6,
-    runSpacing: 2,
+    spacing: Style.cardSpace,
+    runSpacing: Style.compactSpace,
     crossAxisAlignment: .center,
     children: [
-      GestureDetector(
-        onTap: isNormalAuth
-            ? () => Get.toNamed('/member?mid=${moduleAuthor.mid}')
-            : null,
-        child: Text(
-          '${isNormalAuth ? '@' : ''}${moduleAuthor.name}',
-          style: TextStyle(color: theme.colorScheme.primary),
-        ),
-      ),
+      if (isNormalAuth)
+        InkWell(
+          borderRadius: Style.mdRadius,
+          onTap: () => Get.toNamed('/member?mid=${moduleAuthor.mid}'),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: Style.actionExtent,
+              minHeight: Style.actionExtent,
+            ),
+            child: Center(widthFactor: 1, heightFactor: 1, child: author),
+          ),
+        )
+      else
+        author,
       Text(
         isSave
             ? DateFormatUtils.format(
@@ -136,7 +146,7 @@ Widget _forwardAuthor({
               )
             : DateFormatUtils.dateFormat(moduleAuthor.pubTs),
         style: TextStyle(
-          color: theme.colorScheme.outline,
+          color: theme.colorScheme.onSurfaceVariant,
           fontSize: theme.textTheme.labelSmall!.fontSize,
         ),
       ),

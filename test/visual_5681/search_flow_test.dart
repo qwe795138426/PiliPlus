@@ -11,6 +11,7 @@ import 'package:PiliPlus/common/widgets/pendant_avatar.dart';
 import 'package:PiliPlus/common/widgets/video_card/horizontal_layout.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliPlus/common/widgets/video_popup_menu.dart';
+import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/init.dart';
@@ -260,6 +261,24 @@ void main() {
       await _frames(t);
       expect(find.byType(VideoCardH), findsWidgets);
       final after = _cover(t);
+      final date = DateFormatUtils.dateFormat(visualTimestamp);
+      final first = find.byType(VideoCardH).first;
+      final label = '水岸观察室  ·  $date';
+      expect(
+        find.descendant(
+          of: first,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is Semantics && widget.properties.label == label,
+          ),
+        ),
+        findsOneWidget,
+      );
+      if (w == 320 || w == 520) {
+        expect(
+          find.descendant(of: first, matching: find.text('  ·  $date')),
+          w == 320 ? findsNothing : findsOneWidget,
+        );
+      }
       await saveVisual(t, 'search-flow-${w.toInt()}');
       debugPrint('width=$w loading=$before loaded=$after');
       expect(after.left, closeTo(Style.pageInset(w), .01));

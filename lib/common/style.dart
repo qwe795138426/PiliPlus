@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart'
         ButtonStyle,
         VisualDensity,
         ColorScheme,
+        Colors,
         RoundedRectangleBorder,
         BorderSide;
 
@@ -32,12 +33,14 @@ abstract final class Style {
     bool selected = false,
   }) => RoundedRectangleBorder(
     borderRadius: mdRadius,
-    side: BorderSide(
-      color: selected
-          ? colors.primary
-          : colors.outlineVariant.withValues(alpha: 0.52),
-      width: selected ? 1.4 : 0.8,
-    ),
+    side: selected
+        ? BorderSide(color: colors.primary, width: 1.4)
+        : colors.surface == Colors.black
+        ? BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.52),
+            width: 0.8,
+          )
+        : BorderSide.none,
   );
   static const borderRadius6 = BorderRadius.all(.circular(6));
   static const dialogRadius = BorderRadius.all(.circular(20));

@@ -30,6 +30,7 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:fixnum/fixnum.dart';
 import 'package:dio/dio.dart' as dio;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -553,6 +554,51 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets('player ink keeps edge tap, hold and secondary tap distinct', (t) async {
+    final calls = <String>[];
+    await pumpVisual(
+      t,
+      size: const Size(320, 680),
+      brightness: Brightness.dark,
+      pureBlack: true,
+      textScale: 1.6,
+      home: Scaffold(
+        body: Center(
+          child: ComBtn(
+            width: 32,
+            height: 32,
+            tooltip: '播放',
+            icon: const Icon(Icons.play_arrow),
+            onTap: () => calls.add('tap'),
+            onLongPress: () => calls.add('hold'),
+            onSecondaryTap: () => calls.add('secondary'),
+          ),
+        ),
+      ),
+    );
+    final button = find.byType(ComBtn);
+    final box = t.getRect(button);
+    expect(box.size, const Size.square(44));
+    expect(find.byTooltip('播放'), findsOneWidget);
+    expect(find.descendant(of: button, matching: find.byType(InkWell)), findsOneWidget);
+    final press = await t.startGesture(box.topLeft + const Offset(5, 5));
+    await saveVisual(t, 'playback-pressed');
+    expect(calls, isEmpty);
+    await press.up();
+    await t.pumpAndSettle();
+    await t.longPress(button);
+    await t.pumpAndSettle();
+    final mouse = await t.startGesture(
+      box.center,
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await mouse.up();
+    await t.pumpAndSettle();
+    expect(calls, ['tap', 'hold', 'secondary']);
+    expectVisualLayout(t);
+  });
 
   testWidgets('production controls seek, play, speed, episodes and return', (
     tester,

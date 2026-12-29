@@ -99,7 +99,7 @@ class AuthorPanel extends StatelessWidget {
         TextSpan(
           text:
               '$pubTime${moduleAuthor.pubAction != null ? ' ${moduleAuthor.pubAction}' : ''}',
-          style: TextStyle(fontSize: 11, color: colorScheme.outline),
+          style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
           children: badgeText != null && badgeText.isNotEmpty
               ? [
                   TextSpan(

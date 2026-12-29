@@ -259,7 +259,7 @@ abstract final class ThemeUtils {
       scaffoldBackgroundColor: c.surface,
       appBarTheme: theme.appBarTheme.copyWith(backgroundColor: c.surface),
       cardTheme: theme.cardTheme.copyWith(
-        color: c.surfaceContainerLow,
+        color: c.surfaceContainer,
         shape: Style.panelShape(c),
       ),
       navigationBarTheme: theme.navigationBarTheme.copyWith(

@@ -13,13 +13,7 @@ import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 class DynamicPanel extends StatelessWidget {
-  static Color feedBackground(ColorScheme colors) {
-    if (colors.brightness == Brightness.dark) return colors.surface;
-    return Color.alphaBlend(
-      colors.onSurface.withValues(alpha: 0.045),
-      colors.surface,
-    );
-  }
+  static Color feedBackground(ColorScheme colors) => colors.surface;
 
   final DynamicItemModel item;
   final bool isDetail;
@@ -71,24 +65,11 @@ class DynamicPanel extends StatelessWidget {
 
     final colors = theme.colorScheme;
     final inFeed = !isDetail && !isSave;
-    final dark = colors.brightness == Brightness.dark;
     final child = Material(
-      color: !inFeed
-          ? colors.surfaceContainerLow
-          : dark
-          ? colors.surfaceContainer
-          : colors.surfaceContainerLowest,
-      shape: RoundedRectangleBorder(
-        borderRadius: inFeed ? BorderRadius.circular(16) : Style.mdRadius,
-        side: inFeed
-            ? BorderSide(
-                color: colors.outlineVariant.withValues(
-                  alpha: dark ? 0.6 : 0.55,
-                ),
-                width: 0.8,
-              )
-            : BorderSide.none,
-      ),
+      color: inFeed ? colors.surfaceContainer : colors.surfaceContainerLow,
+      shape: inFeed
+          ? Style.panelShape(colors)
+          : const RoundedRectangleBorder(borderRadius: Style.mdRadius),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap:
@@ -156,8 +137,8 @@ class DynamicPanel extends StatelessWidget {
     }
     return Padding(
       padding: EdgeInsets.symmetric(
-        horizontal: inFeed ? 8 : Style.safeSpace,
-        vertical: 4,
+        horizontal: inFeed ? Style.cardSpace : Style.safeSpace,
+        vertical: Style.compactSpace,
       ),
       child: child,
     );
@@ -234,7 +215,7 @@ class DynamicPanel extends StatelessWidget {
       style: TextStyle(
         height: 1,
         fontSize: 13,
-        color: theme.colorScheme.outline,
+        color: theme.colorScheme.onSurfaceVariant,
       ),
       strutStyle: const StrutStyle(
         height: 1,
@@ -249,7 +230,7 @@ class DynamicPanel extends StatelessWidget {
             child: Icon(
               size: 19,
               Icons.keyboard_arrow_down,
-              color: theme.colorScheme.outline,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ],

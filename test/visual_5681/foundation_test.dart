@@ -188,9 +188,21 @@ void main() {
         );
         final c = theme.colorScheme;
         expect(c.primary, supplied.primary);
+        expect(theme.tabBarTheme.indicatorSize, TabBarIndicatorSize.label);
+        expect(theme.tabBarTheme.indicatorColor, c.primary);
+        expect(theme.tabBarTheme.unselectedLabelColor, c.onSurfaceVariant);
         final panel = theme.cardTheme.shape! as RoundedRectangleBorder;
-        expect(panel.side.width, greaterThan(0));
-        expect(panel.side.color.a, greaterThan(0));
+        expect(theme.cardTheme.elevation, 0);
+        expect(theme.cardTheme.color, c.surfaceContainer);
+        expect(theme.cardTheme.color, isNot(theme.scaffoldBackgroundColor));
+        expect(panel.borderRadius, BorderRadius.circular(12));
+        if (brightness == .dark && oled) {
+          expect(panel.side.width, 0.8);
+          expect(panel.side.color.a, greaterThan(0));
+          expect(panel.side.color.a, lessThan(0.6));
+        } else {
+          expect(panel.side, BorderSide.none);
+        }
         final selected = Style.panelShape(c, selected: true);
         expect(selected.side.width, greaterThan(panel.side.width));
         expect(selected.side.color, c.primary);
@@ -201,6 +213,8 @@ void main() {
         for (final (ink, surface) in [
           (c.onSurface, c.surface),
           (c.onSurfaceVariant, c.surface),
+          (c.onSurface, c.surfaceContainer),
+          (c.onSurfaceVariant, c.surfaceContainer),
           (
             theme.navigationBarTheme.labelTextStyle!.resolve({
               .selected,
