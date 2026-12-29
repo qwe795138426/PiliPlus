@@ -834,7 +834,6 @@ abstract final class LiveHttp {
     );
     if (res.data['code'] == 0) {
       try {
-        traceReq.seqId++;
         return Success(LiveTraceResp.fromJson(res.data['data']));
       } catch (e) {
         return Error(e.toString());
@@ -875,7 +874,6 @@ abstract final class LiveHttp {
     );
     if (res.data['code'] == 0) {
       try {
-        traceReq.seqId++;
         return Success(LiveTraceResp.fromJson(res.data['data']));
       } catch (e) {
         return Error(e.toString());

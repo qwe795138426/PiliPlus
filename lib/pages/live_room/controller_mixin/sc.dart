@@ -19,9 +19,9 @@ mixin _LiveSCMixin on GetxController, _LiveDataMixin {
     super.onInit();
   }
 
-  Future<void> getSuperChatMsg() async {
+  Future<void> getSuperChatMsg(bool Function() current) async {
     final res = await LiveHttp.superChatMsg(roomId);
-    if (isClosed) return;
+    if (!current()) return;
     if (res.dataOrNull?.list case final list? when list.isNotEmpty) {
       superChatMsg.addAll(list);
     }

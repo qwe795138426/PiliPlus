@@ -1,45 +1,35 @@
 part of 'package:PiliPlus/pages/live_room/controller.dart';
 
 mixin _LiveLikeMixin on GetxController, _LiveDataMixin {
-  Timer? _likeClickTimer;
-  final RxInt likeClickTime = 0.obs;
-
-  void _stopLiveLikeTimer() {
-    _likeClickTimer?.cancel();
-    _likeClickTimer = null;
-  }
+  final _likes = LiveLikeBatch();
+  RxInt get likeClickTime => _likes.count;
 
   void onLikeTapDown(_) {
-    _stopLiveLikeTimer();
-    likeClickTime.value++;
+    if (_ownsPlayer && plPlayerController.visible) _likes.down(roomId);
   }
 
   void onLikeTapUp([_]) {
-    _likeClickTimer ??= Timer(const Duration(milliseconds: 800), onLike);
+    _likes.up(_sendLikes);
   }
 
-  Future<void> onLike() async {
-    if (!isMainLogin) {
-      likeClickTime.value = 0;
-      return;
-    }
+  Future<void> _sendLikes(int room, int clicks, bool Function() current) async {
+    bool valid() =>
+        _ownsPlayer &&
+        current() &&
+        room == roomId &&
+        plPlayerController.visible;
+    if (!isMainLogin || !valid()) return;
     final res = await LiveHttp.liveLikeReport(
-      clickTime: likeClickTime.value,
-      roomId: roomId,
+      clickTime: clicks,
+      roomId: room,
       uid: mid,
       anchorId: roomInfoH5.value?.roomInfo?.uid,
     );
+    if (!valid()) return;
     if (res.isSuccess) {
       SmartDialog.showToast('点赞成功');
     } else {
       res.toast();
     }
-    likeClickTime.value = 0;
-  }
-
-  @override
-  void onClose() {
-    _stopLiveLikeTimer();
-    super.onClose();
   }
 }

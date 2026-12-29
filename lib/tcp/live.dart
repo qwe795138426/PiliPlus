@@ -183,6 +183,7 @@ class LiveMessageStream {
     try {
       Future<WebSocketChannel> getSocket() async {
         for (final server in servers) {
+          if (!_active) break;
           try {
             final channel = WebSocketChannel.connect(Uri.parse(server));
             await channel.ready;
@@ -208,7 +209,7 @@ class LiveMessageStream {
       );
       _channel?.sink.add(authPackage.marshal());
     } catch (e) {
-      SmartDialog.showToast("弹幕地址链接失败: $e");
+      if (_active) SmartDialog.showToast("弹幕地址链接失败: $e");
     }
   }
 

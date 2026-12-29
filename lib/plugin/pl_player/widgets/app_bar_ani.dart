@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/motion.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,20 +6,20 @@ class AppBarAni extends StatelessWidget {
   const AppBarAni({
     super.key,
     required this.child,
-    required this.controller,
+    required this.toolbarAnimCtr,
     required this.isTop,
     required this.isFullScreen,
     required this.removeSafeArea,
   });
 
   final Widget child;
-  final AnimationController controller;
+  final AnimationController toolbarAnimCtr;
   final bool isTop;
   final bool isFullScreen;
   final bool removeSafeArea;
 
   static final _topPos = Tween<Offset>(
-    begin: const Offset(0.0, -1.0),
+    begin: const Offset(0, -.16),
     end: Offset.zero,
   );
 
@@ -33,7 +34,7 @@ class AppBarAni extends StatelessWidget {
   );
 
   static final _bottomPos = Tween<Offset>(
-    begin: const Offset(0, 1.2),
+    begin: const Offset(0, .16),
     end: Offset.zero,
   );
 
@@ -49,19 +50,33 @@ class AppBarAni extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SlideTransition(
-      position: controller.drive(isTop ? _topPos : _bottomPos),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: isTop ? _topDecoration : _bottomDecoration,
+    final controller = toolbarAnimCtr;
+    final progress = controller.drive(CurveTween(curve: AppMotion.settle));
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, child) => IgnorePointer(
+        ignoring:
+            controller.isDismissed ||
+            controller.status == AnimationStatus.reverse,
+        child: child,
+      ),
+      child: FadeTransition(
+        opacity: progress,
+        child: SlideTransition(
+          position: progress.drive(isTop ? _topPos : _bottomPos),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: isTop ? _topDecoration : _bottomDecoration,
+            ),
+            child: removeSafeArea
+                ? child
+                : ViewSafeArea.only(
+                    left: isFullScreen,
+                    right: isFullScreen,
+                    child: child,
+                  ),
+          ),
         ),
-        child: removeSafeArea
-            ? child
-            : ViewSafeArea(
-                left: isFullScreen,
-                right: isFullScreen,
-                child: child,
-              ),
       ),
     );
   }

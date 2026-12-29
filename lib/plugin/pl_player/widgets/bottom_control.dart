@@ -12,17 +12,15 @@ import 'package:material_ui/material_ui.dart';
 class BottomControl extends StatelessWidget {
   const BottomControl({
     super.key,
-    required this.maxWidth,
     required this.isFullScreen,
-    required this.animCtr,
+    required this.toolbarAnimCtr,
     required this.controller,
     required this.buildBottomControl,
     required this.videoDetailController,
   });
 
-  final double maxWidth;
   final bool isFullScreen;
-  final AnimationController animCtr;
+  final AnimationController toolbarAnimCtr;
   final PlPlayerController controller;
   final ValueGetter<Widget> buildBottomControl;
   final VideoDetailController videoDetailController;
@@ -51,7 +49,7 @@ class BottomControl extends StatelessWidget {
   }
 
   void _onHover(double dx, int seconds) {
-    if (animCtr.isAnimating) return;
+    if (toolbarAnimCtr.isAnimating) return;
     if (controller.isSeeking.rawValue) return;
     controller
       ..hoverDx = dx
@@ -75,7 +73,6 @@ class BottomControl extends StatelessWidget {
         ? colorScheme.inversePrimary
         : colorScheme.primary;
     final thumbGlowColor = primary.withAlpha(80);
-    final bufferedBarColor = primary.withValues(alpha: 0.4);
 
     final enableHover =
         PlatformUtils.isDesktop &&
@@ -103,10 +100,10 @@ class BottomControl extends StatelessWidget {
                         total: controller.duration.value,
                         progressBarColor: primary,
                         baseBarColor: const Color(0x33FFFFFF),
-                        bufferedBarColor: bufferedBarColor,
-                        thumbColor: primary,
+                        bufferedBarColor: const Color(0x66FFFFFF),
+                        thumbColor: Colors.white,
                         thumbGlowColor: thumbGlowColor,
-                        barHeight: 3.5,
+                        barHeight: 4,
                         thumbRadius: 7,
                         thumbGlowRadius: 25,
                         onDragStart: onDragStart,

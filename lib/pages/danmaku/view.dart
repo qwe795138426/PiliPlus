@@ -18,7 +18,6 @@ class PlDanmaku extends StatefulWidget {
   final bool isPipMode;
   final bool isFullScreen;
   final bool isFileSource;
-  final Size size;
 
   const PlDanmaku({
     super.key,
@@ -27,7 +26,6 @@ class PlDanmaku extends StatefulWidget {
     this.isPipMode = false,
     required this.isFullScreen,
     required this.isFileSource,
-    required this.size,
   });
 
   @override
@@ -51,7 +49,10 @@ class _PlDanmakuState extends State<PlDanmaku> {
       playerController,
       widget.isFileSource,
     );
-    if (playerController.enableShowDanmaku.value) {
+    if (playerController.enableShowDanmaku.value &&
+        ((!playerController.onlyPlayAudio.value &&
+                playerController.danmakuOpacity.value > 0) ||
+            playerController.onDanmakuLoaded != null)) {
       if (widget.isFileSource) {
         _plDanmakuController.initFileDmIfNeeded();
       } else {
@@ -76,6 +77,11 @@ class _PlDanmakuState extends State<PlDanmaku> {
           speed: playerController.playbackSpeed,
         ),
       );
+    }
+    if (widget.cid != oldWidget.cid) {
+      latestAddedPosition = -1;
+      _controller?.clear();
+      _plDanmakuController.reset(widget.cid);
     }
   }
 
@@ -104,6 +110,11 @@ class _PlDanmakuState extends State<PlDanmaku> {
       return;
     }
 
+    final transparent =
+        playerController.onlyPlayAudio.value ||
+        playerController.danmakuOpacity.value <= 0;
+    if (transparent && playerController.onDanmakuLoaded == null) return;
+
     int currentPosition = position.inMilliseconds;
     currentPosition -= currentPosition % 100; //取整百的毫秒数
     if (currentPosition == latestAddedPosition) {
@@ -113,7 +124,7 @@ class _PlDanmakuState extends State<PlDanmaku> {
 
     List<DanmakuElem>? currentDanmakuList = _plDanmakuController
         .getCurrentDanmaku(currentPosition);
-    if (currentDanmakuList != null) {
+    if (!transparent && currentDanmakuList != null) {
       final blockColorful = DanmakuOptions.blockColorful;
       final danmakuWeight = DanmakuOptions.danmakuWeight;
       for (DanmakuElem e in currentDanmakuList) {
@@ -179,12 +190,12 @@ class _PlDanmakuState extends State<PlDanmaku> {
         playerController.danmakuController = _controller = e;
       },
       option: option,
-      size: widget.size,
     );
     return Obx(() {
-      final visible =
-          playerController.enableShowDanmaku.value &&
-          (playerController.showDanmaku || widget.isPipMode);
+      final visible = playerController.shouldRenderDanmaku(
+        enabled: playerController.enableShowDanmaku.value,
+        pip: widget.isPipMode,
+      );
       final opacity = visible ? playerController.danmakuOpacity.value : 0.0;
       return AnimatedOpacity(
         opacity: opacity,

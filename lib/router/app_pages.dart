@@ -69,6 +69,7 @@ import 'package:PiliPlus/pages/video/view.dart';
 import 'package:PiliPlus/pages/webview/view.dart';
 import 'package:PiliPlus/pages/whisper/view.dart';
 import 'package:PiliPlus/pages/whisper_detail/view.dart';
+import 'package:PiliPlus/router/video_detail_route.dart';
 import 'package:get/get.dart';
 import 'package:PiliPlus/pages/dafeiyu_filter/view.dart';
 
@@ -80,7 +81,7 @@ class Routes {
     // 热门
     GetPage(name: '/hot', page: () => const HotPage()),
     // 视频详情
-    GetPage(name: '/videoV', page: () => const VideoDetailPageV()),
+    GetPage(name: VideoDetailRoute.name, page: () => const VideoDetailPageV()),
     //
     GetPage(name: '/webview', page: () => const WebviewPage()),
     // 设置

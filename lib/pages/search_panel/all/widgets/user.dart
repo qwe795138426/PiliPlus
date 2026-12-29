@@ -117,12 +117,16 @@ class SearchAllUserItem extends StatelessWidget {
                   physics: const AlwaysScrollableScrollPhysics(),
                   itemBuilder: (context, index) {
                     final video = list[index];
-                    return _buildVideoItem(
-                      colorScheme,
-                      index == list.length - 1
-                          ? const .only(right: 12)
-                          : const .only(right: 10),
-                      video,
+                    return Builder(
+                      key: ObjectKey(video),
+                      builder: (context) => _buildVideoItem(
+                        context,
+                        colorScheme,
+                        index == list.length - 1
+                            ? const .only(right: 12)
+                            : const .only(right: 10),
+                        video,
+                      ),
                     );
                   },
                 ),
@@ -139,6 +143,7 @@ class SearchAllUserItem extends StatelessWidget {
 }
 
 Widget _buildVideoItem(
+  BuildContext context,
   ColorScheme colorScheme,
   EdgeInsets padding,
   SearchVideoItemModel video,
@@ -155,7 +160,11 @@ Widget _buildVideoItem(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         behavior: .opaque,
-        onTap: () => pushVideoH(video),
+        onTap: () => pushVideoH(
+          context,
+          video,
+          () => context.widget.key == ObjectKey(video),
+        ),
         onLongPress: PlatformUtils.isMobile
             ? () {
                 Platform.isIOS

@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/motion.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
@@ -37,15 +38,25 @@ class VideoCardH extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final progress = videoItem.progress;
     return Material(
       type: .transparency,
       child: Stack(
         clipBehavior: .none,
         children: [
-          InkWell(
+          CardInkWell(
             onLongPress: onLongPress,
             onSecondaryTap: PlatformUtils.isMobile ? null : onLongPress,
-            onTap: onTap ?? () => pushVideoH(videoItem),
+            onTap:
+                onTap ??
+                () => pushVideoH(
+                  context,
+                  videoItem,
+                  () => identical(
+                    (context.widget as VideoCardH).videoItem,
+                    videoItem,
+                  ),
+                ),
             child: Padding(
               padding: const .symmetric(
                 horizontal: Style.safeSpace,
@@ -54,68 +65,57 @@ class VideoCardH extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: .start,
                 children: [
-                  AspectRatio(
-                    aspectRatio: Style.aspectRatio,
-                    child: LayoutBuilder(
-                      builder: (context, boxConstraints) {
-                        final double maxWidth = boxConstraints.maxWidth;
-                        final double maxHeight = boxConstraints.maxHeight;
-
-                        final progress = videoItem.progress;
-
-                        return Stack(
-                          clipBehavior: .none,
-                          children: [
-                            NetworkImgLayer(
-                              src: videoItem.cover,
-                              width: maxWidth,
-                              height: maxHeight,
-                            ),
-                            if (videoItem.badge case final badge?)
-                              PBadge(
-                                text: badge,
-                                top: 6.0,
-                                right: 6.0,
-                                type: switch (badge) {
-                                  '充电专属' => .error,
-                                  _ => .primary,
-                                },
-                              ),
-                            if (progress != null && progress != 0) ...[
-                              PBadge(
-                                text: progress == -1
-                                    ? '已看完'
-                                    : '${DurationUtils.formatDuration(progress)}/${DurationUtils.formatDuration(videoItem.duration)}',
-                                right: 6,
-                                bottom: 8,
-                                type: .gray,
-                              ),
-                              Positioned(
-                                left: 0,
-                                bottom: 0,
-                                right: 0,
-                                child: VideoProgressIndicator(
-                                  color: theme.colorScheme.primary,
-                                  backgroundColor:
-                                      theme.colorScheme.secondaryContainer,
-                                  progress: progress == -1
-                                      ? 1
-                                      : progress / videoItem.duration,
-                                ),
-                              ),
-                            ] else if (videoItem.duration > 0)
-                              PBadge(
-                                text: DurationUtils.formatDuration(
-                                  videoItem.duration,
-                                ),
-                                right: 6.0,
-                                bottom: 6.0,
-                                type: .gray,
-                              ),
-                          ],
-                        );
-                      },
-                    ),
+                  Stack(
+                    clipBehavior: .none,
+                    children: [
+                      NetworkImgLayer(
+                        width: 160,
+                        height: 100,
+                        src: videoItem.cover,
+                        videoCover: true,
+                      ),
+                      if (videoItem.badge case final badge?)
+                        PBadge(
+                          text: badge,
+                          top: 6.0,
+                          right: 6.0,
+                          type: switch (badge) {
+                            '充电专属' => .error,
+                            _ => .primary,
+                          },
+                        ),
+                      if (progress != null && progress != 0) ...[
+                        PBadge(
+                          text: progress == -1
+                              ? '已看完'
+                              : '${DurationUtils.formatDuration(progress)}/${DurationUtils.formatDuration(videoItem.duration)}',
+                          right: 6,
+                          bottom: 8,
+                          type: .gray,
+                        ),
+                        Positioned(
+                          left: 0,
+                          bottom: 0,
+                          right: 0,
+                          child: VideoProgressIndicator(
+                            color: theme.colorScheme.primary,
+                            backgroundColor:
+                                theme.colorScheme.secondaryContainer,
+                            progress: progress == -1
+                                ? 1
+                                : progress / videoItem.duration,
+                          ),
+                        ),
+                      ] else if (videoItem.duration > 0)
+                        PBadge(
+                          text: DurationUtils.formatDuration(
+                            videoItem.duration,
+                          ),
+                          right: 6.0,
+                          bottom: 6.0,
+                          type: .gray,
+                        ),
+                    ],
                   ),
                   const SizedBox(width: 10),
                   content(theme),
@@ -159,7 +159,7 @@ class VideoCardH extends StatelessWidget {
                           style: TextStyle(
                             fontSize: theme.textTheme.bodyMedium!.fontSize,
                             height: 1.42,
-                            letterSpacing: 0.3,
+                            fontWeight: FontWeight.w500,
                             color: e.isEm
                                 ? theme.colorScheme.primary
                                 : theme.colorScheme.onSurface,
@@ -178,7 +178,7 @@ class VideoCardH extends StatelessWidget {
                 style: TextStyle(
                   fontSize: theme.textTheme.bodyMedium!.fontSize,
                   height: 1.42,
-                  letterSpacing: 0.3,
+                  fontWeight: FontWeight.w500,
                 ),
                 maxLines: 2,
                 overflow: .ellipsis,
@@ -216,7 +216,12 @@ class VideoCardH extends StatelessWidget {
   }
 }
 
-Future<void> pushVideoH(HorizontalVideoModel videoItem) async {
+Future<void> pushVideoH(
+  BuildContext context,
+  HorizontalVideoModel videoItem,
+  bool Function() sameItem,
+) async {
+  if (ModalRoute.isCurrentOf(context) == false) return;
   if (videoItem.isPugv ?? false) {
     PageUtils.viewPugv(seasonId: videoItem.seasonId);
     return;
@@ -242,6 +247,11 @@ Future<void> pushVideoH(HorizontalVideoModel videoItem) async {
           bvid: videoItem.bvid,
         )
         case final res?) {
+      if (!context.mounted ||
+          !sameItem() ||
+          ModalRoute.isCurrentOf(context) == false) {
+        return;
+      }
       cid = res.cid;
       dimension = res.dimension;
     }
