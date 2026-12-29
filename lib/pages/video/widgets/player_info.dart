@@ -127,19 +127,19 @@ void showPlayerInfoDialog(BuildContext context, {required PlayerInfo info}) {
                           value: _value(diagnostics.hwdec),
                           tone: diagnostics.hardware
                               ? colorScheme.primary
-                              : colorScheme.outline,
+                              : colorScheme.onSurfaceVariant,
                         ),
                         _Chip(
                           label: '丢帧',
                           value: diagnostics.dropLabel,
                           tone: diagnostics.dropping
                               ? colorScheme.error
-                              : colorScheme.outline,
+                              : colorScheme.onSurfaceVariant,
                         ),
                         _Chip(
                           label: '屏幕',
                           value: display,
-                          tone: colorScheme.outline,
+                          tone: colorScheme.onSurfaceVariant,
                         ),
                       ],
                     ),
@@ -194,7 +194,10 @@ void showPlayerInfoDialog(BuildContext context, {required PlayerInfo info}) {
           ),
           TextButton(
             onPressed: Navigator.of(context).pop,
-            child: Text('确定', style: TextStyle(color: colorScheme.outline)),
+            child: Text(
+              '确定',
+              style: TextStyle(color: colorScheme.onSurfaceVariant),
+            ),
           ),
         ],
       );

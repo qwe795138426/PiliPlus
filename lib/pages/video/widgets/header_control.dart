@@ -6,7 +6,6 @@ import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/dialog/report.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
-import 'package:PiliPlus/common/widgets/marquee.dart';
 import 'package:PiliPlus/http/danmaku.dart';
 import 'package:PiliPlus/http/danmaku_block.dart';
 import 'package:PiliPlus/http/live.dart';
@@ -718,7 +717,7 @@ class HeaderControlState extends State<HeaderControl>
                           Icon(
                             Icons.info_outline,
                             size: 16,
-                            color: theme.colorScheme.outline,
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ],
                       ),
@@ -1419,8 +1418,8 @@ class HeaderControlState extends State<HeaderControl>
 
   late final isFileSource = videoDetailCtr.isFileSource;
 
-  static const btnWidth = 42.0;
-  static const btnHeight = 34.0;
+  static const btnWidth = 44.0;
+  static const btnHeight = 44.0;
   static const btnStyle = ButtonStyle(padding: WidgetStatePropertyAll(.zero));
 
   Widget _titleBuilder() {
@@ -1437,13 +1436,12 @@ class HeaderControlState extends State<HeaderControl>
               ?.part ??
           videoDetail.title!;
     }
-    return MarqueeText(
+    return Text(
       title,
-      spacing: 30,
-      velocity: 30,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       strutStyle: const StrutStyle(fontSize: 16, leading: 0),
       style: const TextStyle(color: Colors.white, fontSize: 16),
-      provider: effectiveProvider,
     );
   }
 
@@ -1496,8 +1494,9 @@ class HeaderControlState extends State<HeaderControl>
   }
 
   Widget _buildActions(bool isFSOrPip) {
-    return Row(
-      mainAxisSize: .min,
+    return Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         ...timeBatteryWidgets,
         if (PlatformUtils.isDesktop)
@@ -1699,9 +1698,8 @@ class HeaderControlState extends State<HeaderControl>
   }
 
   Widget _buildSubactions() {
-    return Row(
-      mainAxisAlignment: .end,
-      crossAxisAlignment: .start,
+    return Wrap(
+      alignment: WrapAlignment.end,
       children: [
         SizedBox(
           width: btnWidth,
@@ -1822,15 +1820,35 @@ class HeaderControlState extends State<HeaderControl>
       }
     }
 
-    return Padding(
-      padding: const .symmetric(vertical: 12),
+    final actions = _buildActions(isFSOrPip);
+    const inset = 6.0;
+    Widget header(Widget items, {double padding = inset}) => Padding(
+      padding: EdgeInsets.symmetric(vertical: padding),
       child: HeaderLayout(
         leading: _buildLeading(),
         title: title,
         subtitle: subtitle,
-        actions: _buildActions(isFSOrPip),
+        actions: items,
         subactions: showFSActionItem ? _buildSubactions() : null,
       ),
+    );
+
+    if (isPortrait || !horizontalScreen || isFSOrPip) return header(actions);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final available = constraints.maxHeight;
+        if (available >= 2 * (btnHeight + inset)) return header(actions);
+        // Keep navigation fixed and initially expose the settings end. The
+        // bottom bar may gain a second row when subtitles arrive mid-play.
+        return header(
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            reverse: true,
+            child: actions,
+          ),
+          padding: ((available - btnHeight) / 2).clamp(0.0, inset).toDouble(),
+        );
+      },
     );
   }
 }

@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:synchronized/synchronized.dart';
 
 abstract interface class AudioFocusOwner {
   Future<void> onPause();
@@ -14,8 +15,16 @@ class AudioSessionHandler {
   AudioFocusOwner? _owner;
   AudioFocusOwner? get owner => _owner;
   set owner(AudioFocusOwner? value) {
-    if (!identical(value, _owner)) _resume = null;
+    final previous = _owner;
+    if (identical(value, previous)) return;
+    _resume = null;
     _owner = value;
+    if (previous != null) release(previous, closing: true);
+    if (value != null) {
+      // Revoke autoplay synchronously, including an outstanding live URL.
+      final video = PlPlayerController.instance;
+      _handoff = video?.yieldToAudio();
+    }
   }
 
   final bool _isIOS;
@@ -26,11 +35,41 @@ class AudioSessionHandler {
 
   late final Future<void> _ready;
 
-  Future<bool> setActive(bool active) async {
-    await _ready;
+  Future<void>? _handoff;
+  final _focusLock = Lock();
+  Object? _client;
+  int _request = 0;
+  bool _active = false;
+
+  // The platform session is shared. Serialize native calls, but invalidate
+  // intent immediately even when a previous platform grant is outstanding.
+  Future<bool> activate(Object client) {
+    final request = ++_request;
+    _client = client;
+    return _focusLock.synchronized(() async {
+      await _ready;
+      if (client is AudioFocusOwner) await _handoff;
+      if (_interrupted || request != _request) return false;
+      final granted = await _session.setActive(true);
+      if (granted) _active = true;
+      return granted && request == _request;
+    });
+  }
+
+  void release(Object client, {bool closing = false}) {
+    if (!identical(client, _client)) return;
     // Abandoning transient focus also drops the Android gain callback.
-    if (_interrupted) return !active;
-    return _session.setActive(active);
+    if (_interrupted && !closing) return;
+    _client = null;
+    ++_request;
+    if (_interrupted && !_isIOS) {
+      _interrupted = false;
+      _resume = null;
+    }
+    _focusLock.synchronized(() async {
+      if (_client != null || !_active) return;
+      if (await _session.setActive(false)) _active = false;
+    });
   }
 
   AudioSessionHandler({AudioSession? session, bool? isIOS})

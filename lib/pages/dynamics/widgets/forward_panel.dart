@@ -48,8 +48,10 @@ Widget forwardPanel(
   }
 
   child = Container(
-    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
-    color: theme.dividerColor.withValues(alpha: 0.08),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    color: isDetail || isSave
+        ? theme.dividerColor.withValues(alpha: 0.08)
+        : theme.colorScheme.onSurface.withValues(alpha: 0.045),
     child: child,
   );
 

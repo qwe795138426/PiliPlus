@@ -100,6 +100,7 @@ class LiveRoomController extends GetxController
 
   void startService({bool startTrace = true, bool startDM = true}) {
     if (!_ownsPlayer || !plPlayerController.showDanmaku) return;
+    _setSCActive(true);
     _startLiveTimeTimer();
     if (startTrace) _startLiveTraceTimer();
     if (startDM) startLiveMsgStream();
@@ -107,6 +108,7 @@ class LiveRoomController extends GetxController
 
   void stopService({bool stopTrace = true, bool stopDM = true}) {
     _likes.reset();
+    _setSCActive(false);
     _stopLiveTimeTimer();
     if (stopTrace) _stopLiveTraceTimer();
     if (stopDM) stopLiveMsgStream();

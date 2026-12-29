@@ -77,6 +77,55 @@ class SearchVideoController
     return response.list;
   }
 
+  // The initial request can start before onInit sets both defaults.
+  Record get _filters => (
+    order,
+    videoDurationType ?? VideoDurationType.all,
+    videoZoneType ?? VideoZoneType.all,
+    pubBegin,
+    pubEnd,
+  );
+  Record? _pendingFilters;
+  late Future<void> _firstPage;
+
+  @override
+  Future<void> queryData([bool isRefresh = true]) {
+    // Initial load also comes through queryData(), not onRefresh().
+    if (!isRefresh || isLoading) return super.queryData(isRefresh);
+    return _firstPage = super.queryData();
+  }
+
+  @override
+  Future<void> onRefresh() {
+    if (isLoading) {
+      // Changed filters already invalidate the previous request in onSortSearch.
+      if (page == 1) return _firstPage;
+      invalidateListRequest();
+    }
+    return super.onRefresh();
+  }
+
+  @override
+  Future<LoadingState<SearchVideoData>> customGetData() {
+    _pendingFilters = _filters;
+    return super.customGetData();
+  }
+
+  @override
+  void onSortSearch({bool getBack = true, String? label}) {
+    if (isClosed) return;
+    if (getBack) Get.back();
+    if (isLoading) {
+      if (_pendingFilters == _filters) return;
+      invalidateListRequest();
+    }
+    if (label != null) SmartDialog.showToast('「$label」的筛选结果');
+    // The panel has its own loading state. An obsolete request must not
+    // dismiss a newer modal or prevent changing the selection again.
+    searchResultController?.count[searchType.index] = -1;
+    onReload();
+  }
+
   final Rx<ArchiveFilterType> selectedType = ArchiveFilterType.totalrank.obs;
   VideoPubTimeType? pubTimeType = VideoPubTimeType.all;
   late DateTime pubBeginDate;

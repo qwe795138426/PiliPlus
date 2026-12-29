@@ -1102,6 +1102,11 @@ abstract final class Pref {
   static bool get enableTapDm =>
       _setting.get(SettingBoxKey.enableTapDm, defaultValue: true);
 
+  static bool get enableTwoFingerDoubleTapDm => _setting.get(
+    SettingBoxKey.enableTwoFingerDoubleTapDm,
+    defaultValue: true,
+  );
+
   static bool get showTrayIcon =>
       _setting.get(SettingBoxKey.showTrayIcon, defaultValue: true);
 

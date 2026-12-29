@@ -150,6 +150,7 @@ abstract final class SettingBoxKey {
       showMemberShop = 'showMemberShop',
       enablePlayAll = 'enablePlayAll',
       enableTapDm = 'enableTapDm',
+      enableTwoFingerDoubleTapDm = 'enableTwoFingerDoubleTapDm',
       setSystemBrightness = 'setSystemBrightness',
       downloadPath = 'downloadPath',
       cachePlayInfo = 'cachePlayInfo',

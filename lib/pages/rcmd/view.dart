@@ -15,7 +15,22 @@ import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
 
 class RcmdPage extends StatefulWidget {
-  const RcmdPage({super.key});
+  const RcmdPage({super.key, this.navigationToken});
+
+  final Object? Function()? navigationToken;
+
+  static SliverGridDelegateWithExtentAndRatio grid(
+    BuildContext context,
+  ) => SliverGridDelegateWithExtentAndRatio(
+    mainAxisSpacing: Style.cardSpace,
+    // Keep the user's existing column breakpoints and two-line title width.
+    crossAxisSpacing: 6,
+    maxCrossAxisExtent: Pref.recommendCardWidth,
+    childAspectRatio: Style.aspectRatio,
+    // The cover keeps its preferred ratio; this reserve belongs to the title,
+    // stats and owner rows and grows only when the user enlarges text.
+    mainAxisExtent: Grid.scaledExtent(context, base: 96, textHeight: 80),
+  );
 
   @override
   State<RcmdPage> createState() => _RcmdPageState();
@@ -32,24 +47,41 @@ class _RcmdPageState extends State<RcmdPage>
   Widget build(BuildContext context) {
     super.build(context);
     final colorScheme = ColorScheme.of(context);
-    final child = Container(
-      clipBehavior: .hardEdge,
-      margin: const .symmetric(horizontal: Style.safeSpace),
-      decoration: const BoxDecoration(borderRadius: Style.mdRadius),
-      child: refreshIndicator(
-        key: controller.refreshKey,
-        onRefresh: controller.onRefresh,
-        child: CustomScrollView(
-          controller: controller.scrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverPadding(
-              padding: const .only(top: Style.cardSpace, bottom: 100),
-              sliver: Obx(
-                () => _buildBody(colorScheme, controller.loadingState.value),
+    final dark = colorScheme.brightness == Brightness.dark;
+    final child = CardTheme(
+      data: CardTheme.of(context).copyWith(
+        color: dark
+            ? colorScheme.surfaceContainer
+            : colorScheme.surfaceContainerLowest,
+        shape: const RoundedRectangleBorder(borderRadius: Style.mdRadius),
+      ),
+      child: ColoredBox(
+        color: dark
+            ? colorScheme.surface
+            : Color.alphaBlend(
+                colorScheme.onSurface.withValues(alpha: 0.045),
+                colorScheme.surface,
               ),
-            ),
-          ],
+        child: refreshIndicator(
+          key: controller.refreshKey,
+          onRefresh: controller.onRefresh,
+          child: CustomScrollView(
+            controller: controller.scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverPadding(
+                padding: const .fromLTRB(
+                  Style.cardSpace,
+                  Style.cardSpace,
+                  Style.cardSpace,
+                  100,
+                ),
+                sliver: Obx(
+                  () => _buildBody(colorScheme, controller.loadingState.value),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -74,13 +106,8 @@ class _RcmdPageState extends State<RcmdPage>
     return child;
   }
 
-  late final gridDelegate = SliverGridDelegateWithExtentAndRatio(
-    mainAxisSpacing: Style.cardSpace,
-    crossAxisSpacing: Style.cardSpace,
-    maxCrossAxisExtent: Pref.recommendCardWidth,
-    childAspectRatio: Style.aspectRatio,
-    mainAxisExtent: MediaQuery.textScalerOf(context).scale(90),
-  );
+  SliverGridDelegateWithExtentAndRatio get gridDelegate =>
+      RcmdPage.grid(context);
 
   Widget _buildBody(
     ColorScheme colorScheme,
@@ -98,11 +125,12 @@ class _RcmdPageState extends State<RcmdPage>
                   itemBuilder: (context, index) {
                     if (controller.lastRefreshAt != null) {
                       if (controller.lastRefreshAt == index) {
-                        return GestureDetector(
-                          onTap: () => controller
-                            ..animateToTop()
-                            ..showRefresh(),
-                          child: Card(
+                        return Card(
+                          child: InkWell(
+                            borderRadius: Style.mdRadius,
+                            onTap: () => controller
+                              ..animateToTop()
+                              ..showRefresh(),
                             child: Container(
                               alignment: Alignment.center,
                               padding: const .symmetric(horizontal: 10),
@@ -128,6 +156,7 @@ class _RcmdPageState extends State<RcmdPage>
                     final item = response[actualIndex];
                     return VideoCardV(
                       videoItem: item,
+                      navigationToken: widget.navigationToken,
                       onRemove: () => controller.removeRecommendation(item),
                     );
                   },
@@ -148,7 +177,12 @@ class _RcmdPageState extends State<RcmdPage>
     gridDelegate: gridDelegate,
     delegate: const SliverSingleChildDelegate(
       count: 10,
-      child: VideoCardVSkeleton(),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: VideoCardVSkeleton(
+          contentPadding: EdgeInsets.fromLTRB(6, 8, 6, 4),
+        ),
+      ),
     ),
   );
 }

@@ -18,6 +18,7 @@ import 'package:PiliPlus/pages/live_area/view.dart';
 import 'package:PiliPlus/pages/live_follow/view.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
+import 'package:PiliPlus/pages/live/widgets/live_card_layout.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -54,7 +55,9 @@ class _LivePageState extends State<LivePage>
     super.build(context);
     return Container(
       clipBehavior: Clip.hardEdge,
-      margin: const EdgeInsets.symmetric(horizontal: Style.safeSpace),
+      margin: EdgeInsets.symmetric(
+        horizontal: Style.pageInset(MediaQuery.sizeOf(context).width),
+      ),
       decoration: const BoxDecoration(borderRadius: Style.mdRadius),
       child: refreshIndicator(
         key: controller.refreshKey,
@@ -183,13 +186,8 @@ class _LivePageState extends State<LivePage>
     );
   }
 
-  late final gridDelegate = SliverGridDelegateWithExtentAndRatio(
-    mainAxisSpacing: Style.cardSpace,
-    crossAxisSpacing: Style.cardSpace,
-    maxCrossAxisExtent: Grid.smallCardWidth,
-    childAspectRatio: Style.aspectRatio,
-    mainAxisExtent: textScaler.scale(90),
-  );
+  SliverGridDelegateWithExtentAndRatio get gridDelegate =>
+      LiveGrid.feed.delegate(context);
 
   Widget _buildBody(LoadingState<List?> loadingState) {
     return switch (loadingState) {
@@ -198,7 +196,7 @@ class _LivePageState extends State<LivePage>
         sliver: SliverGrid(
           gridDelegate: gridDelegate,
           delegate: const SliverSingleChildDelegate(
-            child: VideoCardVSkeleton(),
+            child: VideoCardVSkeleton(metadataRows: 1),
             count: 10,
           ),
         ),

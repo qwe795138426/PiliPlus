@@ -1,9 +1,10 @@
-import 'package:PiliPlus/common/assets.dart';
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/selection_text.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Inline empty/error state shared by feeds, management lists and detail
+/// panels. Keep the server explanation selectable and the action optional.
 class HttpError extends StatelessWidget {
   const HttpError({
     super.key,
@@ -23,40 +24,84 @@ class HttpError extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final child = Column(
-      mainAxisSize: .min,
-      mainAxisAlignment: .center,
-      crossAxisAlignment: .center,
-      children: [
-        const SizedBox(height: 40),
-        SvgPicture.asset(Assets.error, height: 200),
-        const SizedBox(height: 30),
-        Padding(
-          padding: const .symmetric(horizontal: 16, vertical: 5),
-          child: SelectionText(
-            errMsg ?? '没有数据',
-            textAlign: .center,
-            style: theme.textTheme.titleSmall,
+    final c = theme.colorScheme;
+    final message = errMsg?.trim();
+    final hasDetails = message != null && message.isNotEmpty;
+    final content = Padding(
+      padding: const .fromLTRB(
+        Style.pageSpace,
+        Style.sectionGap,
+        Style.pageSpace,
+        Style.pageSpace,
+      ),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: Column(
+            mainAxisSize: .min,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: c.surfaceContainerHigh,
+                  borderRadius: Style.mdRadius,
+                ),
+                child: Padding(
+                  padding: const .all(Style.safeSpace),
+                  child: Icon(
+                    hasDetails
+                        ? Icons.info_outline_rounded
+                        : Icons.video_library_outlined,
+                    color: c.onSurfaceVariant,
+                    size: 26,
+                  ),
+                ),
+              ),
+              const SizedBox(height: Style.safeSpace),
+              // Some callers supply an empty-state explanation, not an error
+              // (e.g. an empty reply list). Do not invent a network failure.
+              SelectionText(
+                hasDetails ? message : '暂无内容',
+                textAlign: .center,
+                style: theme.textTheme.titleSmall?.copyWith(color: c.onSurface),
+              ),
+              if (onReload != null) ...[
+                const SizedBox(height: Style.safeSpace),
+                FilledButton.tonalIcon(
+                  onPressed: onReload,
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: Text(btnText ?? '点击重试', textAlign: .center),
+                ),
+              ],
+              if (safeArea)
+                const ViewSafeArea.bottom(minBottom: Style.pageSpace),
+            ],
           ),
         ),
-        if (onReload != null)
-          FilledButton.tonal(
-            onPressed: onReload,
-            style: FilledButton.styleFrom(
-              tapTargetSize: .padded,
-              backgroundColor: theme.colorScheme.primary.withAlpha(20),
-            ),
-            child: Text(
-              btnText ?? '点击重试',
-              style: TextStyle(color: theme.colorScheme.primary),
-            ),
-          ),
-        if (safeArea) const ViewSafeArea.bottom(minBottom: 40),
-      ],
+      ),
     );
-
-    return isSliver
-        ? SliverToBoxAdapter(child: child)
-        : SizedBox(width: double.infinity, child: child);
+    if (isSliver) {
+      return SliverLayoutBuilder(
+        builder: (context, constraints) {
+          // Give a standalone state breathing room. An inline state after other
+          // list content remains compact; its extent must not change on scroll.
+          final available =
+              constraints.viewportMainAxisExtent -
+              constraints.precedingScrollExtent;
+          final top = ((available - 320) / 3).clamp(0.0, 120.0);
+          return SliverToBoxAdapter(
+            child: Padding(
+              padding: .only(top: top),
+              child: content,
+            ),
+          );
+        },
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, box) => box.hasBoundedHeight
+          ? SingleChildScrollView(primary: false, child: content)
+          : content,
+    );
   }
 }

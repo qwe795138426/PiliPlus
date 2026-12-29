@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/appbar/appbar.dart';
 import 'package:PiliPlus/common/widgets/flutter/pop_scope.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
@@ -55,6 +56,7 @@ abstract class CommonSearchPageState<S extends StatefulWidget, R, T>
   }
 
   PreferredSizeWidget _buildBar(bool multiSelect) {
+    final c = ColorScheme.of(context);
     final AppBar bar = AppBar(
       actions: [
         IconButton(
@@ -65,26 +67,45 @@ abstract class CommonSearchPageState<S extends StatefulWidget, R, T>
         ...?extraActions,
         const SizedBox(width: 10),
       ],
-      title: TextField(
-        autofocus: true,
-        focusNode: controller.focusNode,
-        controller: controller.editController,
-        textInputAction: TextInputAction.search,
-        textAlignVertical: TextAlignVertical.center,
-        decoration: InputDecoration(
-          hintText: '搜索',
-          visualDensity: .standard,
-          border: InputBorder.none,
-          suffixIcon: IconButton(
-            tooltip: '清空',
-            icon: const Icon(Icons.clear, size: 22),
-            onPressed: () => controller
-              ..loadingState.value = LoadingState.loading()
-              ..onClear()
-              ..focusNode.requestFocus(),
-          ),
+      title: Container(
+        height: Style.searchHeight,
+        padding: const EdgeInsets.only(left: 12, right: 4),
+        decoration: BoxDecoration(
+          color: c.onSecondaryContainer.withValues(alpha: 0.06),
+          borderRadius: Style.searchRadius,
+          border: Border.all(color: c.outlineVariant.withValues(alpha: 0.18)),
         ),
-        onSubmitted: (value) => controller.onRefresh(),
+        child: Row(
+          children: [
+            Icon(Icons.search_rounded, size: 20, color: c.onSurfaceVariant),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                autofocus: true,
+                focusNode: controller.focusNode,
+                controller: controller.editController,
+                textInputAction: TextInputAction.search,
+                textAlignVertical: TextAlignVertical.center,
+                decoration: InputDecoration(
+                  isDense: true,
+                  visualDensity: .compact,
+                  hintText: '搜索',
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.zero,
+                  suffixIcon: IconButton(
+                    tooltip: '清空',
+                    icon: const Icon(Icons.clear, size: 22),
+                    onPressed: () => controller
+                      ..loadingState.value = LoadingState.loading()
+                      ..onClear()
+                      ..focusNode.requestFocus(),
+                  ),
+                ),
+                onSubmitted: (value) => controller.onRefresh(),
+              ),
+            ),
+          ],
+        ),
       ),
     );
     if (multiSelect) {

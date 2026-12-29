@@ -18,7 +18,6 @@
 // ignore_for_file: library_private_types_in_public_api
 
 import 'package:PiliPlus/common/widgets/slotted_helper.dart';
-import 'package:PiliPlus/pages/video/reply/widgets/reply_header_layout.dart';
 import 'package:flutter/rendering.dart' show BoxHitTestResult;
 import 'package:flutter/widgets.dart';
 
@@ -41,7 +40,6 @@ const _kBottomPadding = 5.0;
 const _kPaddingH = _kLeftPadding + _kRightPadding;
 
 const _kHeaderBottomSpacing = 10.0;
-const _kHeaderTotalHeight = kReplyAvatarSize + _kHeaderBottomSpacing;
 
 const _kContentLeftPadding = 45.0;
 const _kContentRightPadding = 6.0;
@@ -50,7 +48,7 @@ const _kContentPaddingH = _kContentLeftPadding + _kContentRightPadding;
 
 const _kPicBottomSpacing = 4.0;
 
-const _kActionHeight = 32.0;
+const _kActionHeight = 40.0;
 const _kActionLeftPadding = 38.0;
 const _kActionRightPadding = 1.0;
 const _kActionTopSpacing = 4.0;
@@ -147,10 +145,11 @@ class _RenderReplyLayout extends RenderBox
 
     final header = this.header
       ..layout(
-        BoxConstraints.tightFor(width: childWidth, height: kReplyAvatarSize),
+        BoxConstraints.tightFor(width: childWidth),
+        parentUsesSize: true,
       );
     setOffset(header, const Offset(_kLeftPadding, _kTopPadding));
-    dy += _kHeaderTotalHeight;
+    dy += header.size.height + _kHeaderBottomSpacing;
 
     final needsPad = pad && maxWidth > _kPadWidth;
     final double contentWidth, contentDx;
@@ -185,17 +184,17 @@ class _RenderReplyLayout extends RenderBox
 
     final actions = this.actions;
     if (actions != null) {
-      final double actionDx;
-      final Size actionsSize;
-      if (needsPad) {
-        actionsSize = Size(childWidth - _kActionPaddingH, _kActionHeight);
-        actionDx = _kActionDx;
-      } else {
-        actionsSize = Size(maxWidth - 12.0, _kActionHeight);
-        actionDx = 4.0;
-      }
-
-      actions.layout(BoxConstraints.tight(actionsSize));
+      final actionDx = needsPad ? _kActionDx : _kLeftPadding;
+      final actionWidth = needsPad ? childWidth - _kActionPaddingH : childWidth;
+      actions.layout(
+        BoxConstraints(
+          minWidth: actionWidth,
+          maxWidth: actionWidth,
+          minHeight: _kActionHeight,
+        ),
+        parentUsesSize: true,
+      );
+      final actionsSize = actions.size;
       dy += _kActionTopSpacing;
       setOffset(actions, Offset(actionDx, dy));
       dy += actionsSize.height;

@@ -15,22 +15,25 @@ class ComBtn extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     this.onSecondaryTap,
-    this.width = 34,
-    this.height = 34,
+    this.width = 44,
+    this.height = 44,
     this.tooltip,
   });
 
   @override
   Widget build(BuildContext context) {
-    final child = SizedBox(
-      width: width,
-      height: height,
-      child: GestureDetector(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        onSecondaryTap: onSecondaryTap,
-        behavior: HitTestBehavior.opaque,
-        child: icon,
+    final child = Semantics(
+      button: true,
+      child: SizedBox(
+        width: width < 44 ? 44 : width,
+        height: height < 44 ? 44 : height,
+        child: GestureDetector(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          onSecondaryTap: onSecondaryTap,
+          behavior: HitTestBehavior.opaque,
+          child: Center(child: icon),
+        ),
       ),
     );
     if (tooltip != null) {

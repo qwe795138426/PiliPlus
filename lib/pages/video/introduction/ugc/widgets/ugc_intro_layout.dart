@@ -17,8 +17,6 @@
 
 // ignore_for_file: library_private_types_in_public_api
 
-import 'dart:math' as math;
-
 import 'package:PiliPlus/common/widgets/slotted_helper.dart';
 import 'package:PiliPlus/utils/extension/size_ext.dart';
 import 'package:flutter/rendering.dart'
@@ -31,7 +29,7 @@ import 'package:flutter/widgets.dart';
 
 enum _IntroType { user, body, actions, season, part }
 
-const _kUserSpacing = 10.0;
+const _kUserSpacing = 12.0;
 const _kActionsSpacing = 8.0;
 
 class UgcIntroLayout
@@ -101,7 +99,7 @@ class _RenderUgcIntroLayout extends RenderBox
 
   @override
   void performLayout() {
-    final constraints = this.constraints as _BoxConstraints;
+    final constraints = this.constraints as _UgcIntroBoxConstraints;
     final maxWidth = constraints.maxWidth;
     final looseC = constraints.loosen();
 
@@ -111,38 +109,20 @@ class _RenderUgcIntroLayout extends RenderBox
     final season = this.season;
     final part = this.part;
 
-    final isHorizontal = !_isPortrait && !constraints.isPortrait;
-
+    // A single reading order in portrait and split/tablet panels. The old
+    // half-width owner/action row became cramped before the viewport did.
     double dy = 0.0;
-
-    if (isHorizontal) {
-      final userWidth = (maxWidth - _kUserSpacing) / 2;
-      final userC = BoxConstraints.tightFor(width: userWidth);
-      final userSize = (user..layout(userC, parentUsesSize: true)).size;
-
-      final actionsSize = (actions..layout(userC, parentUsesSize: true)).size;
-      dy += math.max(userSize.height, actionsSize.height);
-      setOffset(user, Offset(0.0, (dy - userSize.height) / 2));
-      setOffset(
-        actions,
-        Offset(userWidth + _kUserSpacing, (dy - actionsSize.height) / 2),
-      );
-    } else {
-      final userSize = (user..layout(looseC, parentUsesSize: true)).size;
-      setOffset(user, .zero);
-      dy += userSize.height;
-    }
-
     final bodySize = (body..layout(looseC, parentUsesSize: true)).size;
-    setOffset(body, Offset(0.0, dy));
-    dy += bodySize.height;
+    setOffset(body, .zero);
+    dy += bodySize.height + _kUserSpacing;
 
-    if (!isHorizontal) {
-      final actionsSize = (actions..layout(looseC, parentUsesSize: true)).size;
-      dy += _kActionsSpacing;
-      setOffset(actions, Offset(0.0, dy));
-      dy += actionsSize.height;
-    }
+    final userSize = (user..layout(looseC, parentUsesSize: true)).size;
+    setOffset(user, Offset(0.0, dy));
+    dy += userSize.height + _kActionsSpacing;
+
+    final actionsSize = (actions..layout(looseC, parentUsesSize: true)).size;
+    setOffset(actions, Offset(0.0, dy));
+    dy += actionsSize.height;
 
     if (season != null) {
       final seasonSize = (season..layout(looseC, parentUsesSize: true)).size;
@@ -201,7 +181,7 @@ class _RenderSliverUgcIntro extends RenderSliverToBoxAdapter {
   void performLayout() {
     final SliverConstraints constraints = this.constraints;
     child!.layout(
-      _BoxConstraints(
+      _UgcIntroBoxConstraints(
         minWidth: constraints.crossAxisExtent,
         maxWidth: constraints.crossAxisExtent,
         minHeight: 0.0,
@@ -236,8 +216,8 @@ class _RenderSliverUgcIntro extends RenderSliverToBoxAdapter {
   }
 }
 
-class _BoxConstraints extends BoxConstraints {
-  const _BoxConstraints({
+class _UgcIntroBoxConstraints extends BoxConstraints {
+  const _UgcIntroBoxConstraints({
     super.minWidth,
     super.maxWidth,
     super.minHeight,
@@ -246,4 +226,29 @@ class _BoxConstraints extends BoxConstraints {
   });
 
   final bool isPortrait;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) {
+      return true;
+    }
+    if (other.runtimeType != runtimeType) {
+      return false;
+    }
+    return other is _UgcIntroBoxConstraints &&
+        other.isPortrait == isPortrait &&
+        other.minWidth == minWidth &&
+        other.maxWidth == maxWidth &&
+        other.minHeight == minHeight &&
+        other.maxHeight == maxHeight;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(isPortrait, minWidth, maxWidth, minHeight, maxHeight);
+
+  @override
+  String toString() {
+    return '_UgcIntroBoxConstraints(isPortrait=$isPortrait), ${super.toString()}';
+  }
 }

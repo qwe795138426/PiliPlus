@@ -1,3 +1,4 @@
+import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/playback_visibility.dart';
 import 'package:PiliPlus/utils/android/video_refresh.dart';
@@ -88,15 +89,33 @@ void main() {
     }
   });
   test('offline listening requires a recorded DASH audio file', () {
-    FileSource source(bool mp4, bool audio) => FileSource(
-      dir: 'offline',
-      typeTag: '80',
-      isMp4: mp4,
-      hasDashAudio: audio,
-    );
+    FileSource source(bool mp4, bool audio, {bool audioOnly = false}) =>
+        FileSource.fromEntry(
+          BiliDownloadEntryInfo(
+            isCompleted: true,
+            totalBytes: 4,
+            downloadedBytes: 4,
+            title: 'test',
+            cover: '',
+            preferedVideoQuality: 80,
+            guessedTotalBytes: 4,
+            totalTimeMilli: 1000,
+            danmakuCount: 0,
+            avid: 1,
+            bvid: '',
+            typeTag: '80',
+            mediaType: mp4 ? 1 : 2,
+            hasDashAudio: audio,
+            audioOnly: audioOnly,
+          )..entryDirPath = 'offline',
+        );
     expect(source(true, true).hasSeparateAudio, isFalse);
     expect(source(false, false).hasSeparateAudio, isFalse);
-    expect(source(false, true).hasSeparateAudio, isTrue);
+    final dash = source(false, true);
+    expect(dash.hasSeparateAudio, isTrue);
+    final audio = source(false, true, audioOnly: true);
+    expect(audio.audioSource, isNull);
+    expect(audio.videoSource, dash.videoSource);
   });
   test('only visible video keeps the screen awake', () {
     expect(keepScreenAwake(visible: true, audioOnly: false), isTrue);

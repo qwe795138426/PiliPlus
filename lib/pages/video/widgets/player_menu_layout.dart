@@ -67,12 +67,19 @@ class _RenderPlayerMenuLayout extends RenderProxyBox {
   void performLayout() {
     final constraints = this.constraints;
     final maxHeight = constraints.maxHeight;
+    final dy = math.min(
+      maxHeight * .25,
+      _isFullScreen ? math.max(_offsetDy, maxHeight * .25) : _offsetDy,
+    );
     final childSize =
-        (child!..layout(constraints.loosen(), parentUsesSize: true)).size;
-    final dy = _isFullScreen
-        ? (math.max(_offsetDy, maxHeight * 0.25))
-        : _offsetDy;
-    _offset = Offset(0.0, maxHeight - dy - childSize.height);
+        (child!..layout(
+              constraints.loosen().copyWith(
+                maxHeight: math.max(0, maxHeight - dy),
+              ),
+              parentUsesSize: true,
+            ))
+            .size;
+    _offset = Offset(0.0, math.max(0, maxHeight - dy - childSize.height));
     size = constraints.constrain(childSize);
   }
 

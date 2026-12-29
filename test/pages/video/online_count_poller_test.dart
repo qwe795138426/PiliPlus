@@ -44,6 +44,62 @@ void main() {
     expect(published, isEmpty);
   });
 
+  testWidgets('failures back off to two minutes and success resets cadence', (
+    tester,
+  ) async {
+    var calls = 0;
+    final published = <String>[];
+    final poller = OnlineCountPoller(
+      current: () => (aid: 1, bvid: '', cid: 5),
+      fetch: (_) async {
+        calls++;
+        if (calls == 1) throw StateError('offline');
+        return calls < 6 ? null : 'ok';
+      },
+      publish: published.add,
+    )..start();
+    await tester.pump();
+    for (final delay in [20, 40, 80, 120, 120, 10]) {
+      final before = calls;
+      await tester.pump(Duration(seconds: delay - 1));
+      expect(calls, before);
+      await tester.pump(const Duration(seconds: 1));
+      expect(calls, before + 1);
+    }
+    expect(published, ['ok', 'ok']);
+    poller.stop();
+  });
+
+  testWidgets('switch and foreground restart ignore previous backoff', (
+    tester,
+  ) async {
+    var cid = 1;
+    final calls = <int>[];
+    final poller = OnlineCountPoller(
+      current: () => (aid: 1, bvid: '', cid: cid),
+      fetch: (video) async {
+        calls.add(video.cid);
+        return null;
+      },
+      publish: (_) => fail('null counts should never be published'),
+    )..start();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 20));
+    cid = 2;
+    poller.refresh();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 20));
+    expect(calls, [1, 1, 2, 2]);
+    poller.stop();
+    await tester.pump(const Duration(minutes: 3));
+    expect(calls.length, 4);
+    poller.start();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 20));
+    expect(calls.length, 6);
+    poller.stop();
+  });
+
   testWidgets('thermal changes reschedule without a restart', (tester) async {
     var calls = 0;
     final published = <String>[];

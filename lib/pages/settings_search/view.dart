@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/view_insets_safe_area.dart';
@@ -66,6 +67,7 @@ class _SettingsSearchPageState
 
   @override
   Widget build(BuildContext context) {
+    final c = ColorScheme.of(context);
     return SimpleScaffold(
       appBar: AppBar(
         actions: [
@@ -82,16 +84,34 @@ class _SettingsSearchPageState
           ),
           const SizedBox(width: 10),
         ],
-        title: TextField(
-          autofocus: true,
-          controller: _textEditingController,
-          textAlignVertical: TextAlignVertical.center,
-          onChanged: ctr!.add,
-          decoration: const InputDecoration(
-            isDense: true,
-            hintText: '搜索',
-            visualDensity: .standard,
-            border: InputBorder.none,
+        title: Container(
+          height: Style.searchHeight,
+          padding: const EdgeInsets.only(left: 12, right: 4),
+          decoration: BoxDecoration(
+            color: c.onSecondaryContainer.withValues(alpha: 0.06),
+            borderRadius: Style.searchRadius,
+            border: Border.all(color: c.outlineVariant.withValues(alpha: 0.18)),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.search_rounded, size: 20, color: c.onSurfaceVariant),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  autofocus: true,
+                  controller: _textEditingController,
+                  textAlignVertical: TextAlignVertical.center,
+                  onChanged: ctr!.add,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    hintText: '搜索',
+                    visualDensity: .compact,
+                    border: InputBorder.none,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

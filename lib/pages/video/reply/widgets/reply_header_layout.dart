@@ -137,20 +137,24 @@ class _RenderReplyHeaderLayout extends RenderBox
     }
 
     final uname = this.uname;
-    final unameC = BoxConstraints(maxWidth: remainWidth - _kReplyUnameDx);
+    final unameC = BoxConstraints(
+      maxWidth: math.max(0, remainWidth - _kReplyUnameDx),
+    );
     final unameSize = (uname..layout(unameC, parentUsesSize: true)).size;
     final ctime = this.ctime;
     final ctimeSize = (ctime..layout(unameC, parentUsesSize: true)).size;
 
-    final unameTotalHeight = unameSize.height + ctimeSize.height;
-    final unameDy = (kReplyAvatarSize - unameTotalHeight) / 2;
+    final unameTotalHeight = unameSize.height + ctimeSize.height + 2;
+    final headerHeight = math.max(kReplyAvatarSize, unameTotalHeight);
+    final unameDy = (headerHeight - unameTotalHeight) / 2;
+    setOffset(avatar, Offset(0, (headerHeight - kReplyAvatarSize) / 2));
     setOffset(uname, Offset(_kReplyUnameDx, unameDy));
 
-    setOffset(ctime, Offset(_kReplyUnameDx, unameDy + unameSize.height));
+    setOffset(ctime, Offset(_kReplyUnameDx, unameDy + unameSize.height + 2));
     _userInfoWidth =
         _kReplyUnameDx + math.max(unameSize.width, ctimeSize.width);
 
-    size = constraints.constrainDimensions(maxWidth, kReplyAvatarSize);
+    size = constraints.constrainDimensions(maxWidth, headerHeight);
   }
 
   @override

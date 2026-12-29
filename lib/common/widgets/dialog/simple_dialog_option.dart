@@ -1,28 +1,37 @@
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
-final EdgeInsets _padding = PlatformUtils.isMobile
-    ? const .symmetric(horizontal: 16, vertical: 14)
-    : const .symmetric(horizontal: 16, vertical: 10);
-
 class DialogOption extends StatelessWidget {
-  const DialogOption({
-    super.key,
-    this.onPressed,
-    this.child,
-  });
+  const DialogOption({super.key, this.onPressed, this.child});
 
   final VoidCallback? onPressed;
-
   final Widget? child;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final mobile = PlatformUtils.isMobile;
     return InkWell(
       onTap: onPressed,
-      child: Padding(
-        padding: _padding,
-        child: child,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: mobile ? 48 : 40),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: Style.sectionGap,
+            vertical: mobile ? 12 : 8,
+          ),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            heightFactor: 1,
+            child: DefaultTextStyle.merge(
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
+              child: child ?? const SizedBox.shrink(),
+            ),
+          ),
+        ),
       ),
     );
   }

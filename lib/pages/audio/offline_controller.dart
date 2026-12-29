@@ -79,12 +79,7 @@ class OfflineAudioController extends GetxController
     if (index == this.index) return;
     this.index = index;
     final entry = playlist![index];
-    final fileSource = FileSource(
-      dir: entry.entryDirPath,
-      typeTag: entry.typeTag!,
-      isMp4: entry.mediaType == 1,
-      hasDashAudio: entry.hasDashAudio,
-    );
+    final fileSource = FileSource.fromEntry(entry);
     beginMedia();
     final generation = mediaGeneration;
     updateCurrItem(entry);

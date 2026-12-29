@@ -182,12 +182,16 @@ class SeasonInfoItem extends StatelessWidget {
                       crossAxisAlignment: .end,
                       mainAxisAlignment: .spaceBetween,
                       children: [
-                        Text(
-                          seasonInfo.uname,
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.6,
-                            color: colorScheme.outline,
+                        Expanded(
+                          child: Text(
+                            seasonInfo.uname,
+                            maxLines: 1,
+                            overflow: .ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.6,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                         // pageInfo.entries.first.moreBtn(colorScheme),

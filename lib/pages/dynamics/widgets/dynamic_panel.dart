@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/avatars.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -12,6 +13,14 @@ import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 class DynamicPanel extends StatelessWidget {
+  static Color feedBackground(ColorScheme colors) {
+    if (colors.brightness == Brightness.dark) return colors.surface;
+    return Color.alphaBlend(
+      colors.onSurface.withValues(alpha: 0.045),
+      colors.surface,
+    );
+  }
+
   final DynamicItemModel item;
   final bool isDetail;
   final ValueChanged<Object>? onRemove;
@@ -60,8 +69,27 @@ class DynamicPanel extends StatelessWidget {
 
     void showMore() => _imageSaveDialog(context, authorWidget.morePanel);
 
+    final colors = theme.colorScheme;
+    final inFeed = !isDetail && !isSave;
+    final dark = colors.brightness == Brightness.dark;
     final child = Material(
-      type: MaterialType.transparency,
+      color: !inFeed
+          ? colors.surfaceContainerLow
+          : dark
+          ? colors.surfaceContainer
+          : colors.surfaceContainerLowest,
+      shape: RoundedRectangleBorder(
+        borderRadius: inFeed ? BorderRadius.circular(16) : Style.mdRadius,
+        side: inFeed
+            ? BorderSide(
+                color: colors.outlineVariant.withValues(
+                  alpha: dark ? 0.6 : 0.55,
+                ),
+                width: 0.8,
+              )
+            : BorderSide.none,
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap:
             isDetail &&
@@ -111,7 +139,9 @@ class DynamicPanel extends StatelessWidget {
               if (item.modules.moduleFold case final moduleFold?) ...[
                 Divider(
                   height: 1,
-                  color: theme.dividerColor.withValues(alpha: 0.1),
+                  indent: 12,
+                  endIndent: 12,
+                  color: colors.outlineVariant.withValues(alpha: 0.55),
                 ),
                 _buildFoldItem(theme, moduleFold),
               ],
@@ -124,19 +154,12 @@ class DynamicPanel extends StatelessWidget {
     if (isSave || (isDetail && !isDetailPortraitW)) {
       return child;
     }
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            width: 8,
-            color: theme.dividerColor.withValues(alpha: 0.05),
-          ),
-        ),
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: inFeed ? 8 : Style.safeSpace,
+        vertical: 4,
       ),
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: child,
-      ),
+      child: child,
     );
   }
 

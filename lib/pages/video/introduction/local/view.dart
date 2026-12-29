@@ -57,8 +57,7 @@ class _LocalIntroPanelState extends State<LocalIntroPanel> {
   @override
   Widget build(BuildContext context) {
     final currIndex = _controller.index.value;
-    return SliverFixedExtentList.builder(
-      itemExtent: 112,
+    return SliverList.builder(
       itemCount: _controller.list.length,
       itemBuilder: (context, index) {
         final item = _controller.list[index];
@@ -72,13 +71,17 @@ class _LocalIntroPanelState extends State<LocalIntroPanel> {
     int index,
     BiliDownloadEntryInfo entry,
   ) {
-    final outline = colorScheme.outline;
+    final outline = colorScheme.onSurfaceVariant;
+    final coverWidth = (MediaQuery.sizeOf(context).width * .36).clamp(
+      96.0,
+      160.0,
+    );
     final cover = File(path.join(entry.entryDirPath, PathUtils.coverName));
     final cacheWidth = entry.pageData?.isCacheWidth ?? false;
     return Padding(
       padding: const .only(bottom: 2),
       child: Material(
-        type: .transparency,
+        color: isCurr ? colorScheme.secondaryContainer : Colors.transparent,
         child: InkWell(
           onTap: () {
             if (isCurr) return;
@@ -101,8 +104,8 @@ class _LocalIntroPanelState extends State<LocalIntroPanel> {
                             borderRadius: Style.mdRadius,
                             child: Image.file(
                               cover,
-                              width: 160,
-                              height: 100,
+                              width: coverWidth,
+                              height: coverWidth / 1.6,
                               fit: .cover,
                               cacheWidth: cacheWidth
                                   ? 160.cacheSize(context)
@@ -114,8 +117,8 @@ class _LocalIntroPanelState extends State<LocalIntroPanel> {
                           )
                         : NetworkImgLayer(
                             src: entry.cover,
-                            width: 160,
-                            height: 100,
+                            width: coverWidth,
+                            height: coverWidth / 1.6,
                           ),
                     PBadge(
                       text: DurationUtils.formatDuration(
@@ -129,64 +132,48 @@ class _LocalIntroPanelState extends State<LocalIntroPanel> {
                   ],
                 ),
                 Expanded(
-                  child: Stack(
-                    clipBehavior: .none,
+                  child: Column(
+                    spacing: 6,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Column(
-                        spacing: 5,
-                        crossAxisAlignment: .start,
-                        children: [
-                          Text(
-                            entry.title,
-                            textAlign: .start,
-                            style: TextStyle(
-                              height: 1.42,
-                              letterSpacing: 0.3,
-                              color: isCurr ? colorScheme.primary : null,
-                              fontWeight: isCurr ? .bold : null,
-                            ),
-                            maxLines: entry.ep != null ? 1 : 2,
-                            overflow: .ellipsis,
-                          ),
-                          if (entry.pageData?.part case final part?)
-                            if (part != entry.title)
-                              Text(
-                                part,
-                                maxLines: 1,
-                                overflow: .ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                          if (entry.ep?.showTitle case final showTitle?)
-                            Text(
-                              showTitle,
-                              maxLines: 2,
-                              overflow: .ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                        ],
-                      ),
-                      if (entry.ownerName case final ownerName?)
-                        Align(
-                          alignment: .bottomLeft,
-                          child: Text(
-                            ownerName,
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 12,
-                              height: 1,
-                              color: outline,
-                            ),
-                          ),
+                      Text(
+                        entry.title,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: isCurr
+                              ? colorScheme.onSecondaryContainer
+                              : null,
                         ),
-                      Align(
-                        alignment: .bottomRight,
-                        child: entry.moreBtn(colorScheme),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (entry.pageData?.part case final part?)
+                        if (part != entry.title)
+                          Text(
+                            part,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                      if (entry.ep?.showTitle case final showTitle?)
+                        Text(
+                          showTitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              entry.ownerName ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: outline),
+                            ),
+                          ),
+                          entry.moreBtn(colorScheme),
+                        ],
                       ),
                     ],
                   ),

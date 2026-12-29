@@ -80,6 +80,38 @@ import 'package:window_manager/window_manager.dart';
 typedef PlayCallback = Future<void>? Function();
 typedef PlayOwner = ({String tag, Type? type});
 
+// Subscribe/unsubscribe is rare compared to position events. Replace the set
+// on edits so callbacks can safely change subscriptions without copying per tick.
+class _PlaybackListeners<T> {
+  Set<ValueChanged<T>> _listeners = {};
+
+  void add(ValueChanged<T> callback) {
+    if (!_listeners.contains(callback)) _listeners = {..._listeners, callback};
+  }
+
+  void remove(ValueChanged<T> callback) {
+    if (_listeners.contains(callback)) {
+      _listeners = {..._listeners}..remove(callback);
+    }
+  }
+
+  void clear() => _listeners = {};
+
+  // False means the event no longer owns the player (including any heartbeat).
+  bool dispatch(T event, PlaybackSession session, int source) {
+    if (source != session.source) return false;
+    final listeners = _listeners;
+    for (final callback in listeners) {
+      if (!identical(listeners, _listeners) && !_listeners.contains(callback)) {
+        continue;
+      }
+      callback(event);
+      if (source != session.source) return false;
+    }
+    return true;
+  }
+}
+
 class PlPlayerController
     with BlockConfigMixin, AudioNormalizationMixin, WidgetsBindingObserver {
   Player? _videoPlayerController;
@@ -104,6 +136,8 @@ class PlPlayerController
       videoPlayerController?.state.position.inMilliseconds ?? 0;
 
   final RxInt buffered = RxInt(0);
+  // open() resets native time to zero until the demuxer reports progress.
+  Duration? _pendingStart;
 
   final RxInt duration = RxInt(0);
 
@@ -419,6 +453,8 @@ class PlPlayerController
 
   // 弹幕相关配置
   late final enableTapDm = PlatformUtils.isMobile && Pref.enableTapDm;
+  late final enableTwoFingerDoubleTapDm =
+      PlatformUtils.isMobile && Pref.enableTwoFingerDoubleTapDm;
   late RuleFilter filters = Pref.danmakuFilterRule;
   // 关联弹幕控制器
   DanmakuController<DanmakuExtra>? danmakuController;
@@ -580,7 +616,10 @@ class PlPlayerController
     PlayCallback? playCallBack, {
     PlayOwner? playOwner,
   }) {
-    if (_playOwner != playOwner) _instance?.invalidateSource();
+    if (_playOwner != playOwner) {
+      _instance?.invalidateSource(closing: playOwner == null);
+      if (playOwner != null) _instance?.setRouteVisible(true);
+    }
     _playCallBack = playCallBack;
     _playOwner = playOwner;
   }
@@ -652,15 +691,27 @@ class PlPlayerController
     );
   }
 
-  bool _visible = true;
-  bool get visible => _visible;
-  set visible(bool value) {
-    if (_visible == value) return;
-    _visible = value;
+  // A route can be uncovered while the app is still hidden. Keep the two
+  // signals independent: neither one should override the other on resume.
+  bool _routeVisible = true;
+  bool get visible => _routeVisible && !_background;
+
+  void setRouteVisible(bool shown) {
+    final wasVisible = visible;
+    _routeVisible = shown;
+    if (wasVisible == visible) return;
+    _syncVisibilityWakeLock();
     _syncBackgroundTrack();
-    if (Platform.isAndroid && playerStatus.isPlaying) {
+    _syncRefresh();
+  }
+
+  void _syncVisibilityWakeLock() {
+    if (!_manageTracks) return;
+    if (!visible) {
+      // A normal pause has a grace period, but a hidden window needs none.
+      _releaseWakeLock();
+    } else if (playerStatus.isPlaying && _canPlay) {
       _updatePlayingWakeLock();
-      _syncRefresh();
     }
   }
 
@@ -797,6 +848,7 @@ class PlPlayerController
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final wasVisible = visible;
     if (state == .resumed) {
       _detached = _background = false;
     } else if (state == .paused || state == .detached || state == .hidden) {
@@ -806,13 +858,18 @@ class PlPlayerController
       return;
     }
     _onWindowChange();
+    if (wasVisible != visible) _syncVisibilityWakeLock();
   }
 
   bool get _permitted =>
       !_detached &&
       audioSessionHandler?.interrupted != true &&
       (!_background || continuePlayInBackground.value || _inPip);
-  bool get _canPlay => _session.active && wantsPlay && _permitted;
+  bool get _canPlay =>
+      _session.active &&
+      wantsPlay &&
+      _permitted &&
+      audioSessionHandler?.owner == null;
 
   // A transient suspension revokes in-flight opens/retries, not user intent.
   void syncPlaybackPermission() {
@@ -844,6 +901,30 @@ class PlPlayerController
     }
   }
 
+  ({bool reuse, Duration? resumeAt})? videoRestorePlan(DataSource expected) {
+    final player = _videoPlayerController;
+    final sameVideo =
+        _session.active &&
+        !processing &&
+        !_session.reopening &&
+        !isLive &&
+        dataStatus.value == .loaded &&
+        player != null &&
+        !player.disposed &&
+        player.current.isNotEmpty &&
+        !player.state.completed &&
+        !playerStatus.isCompleted &&
+        dataSource.runtimeType == expected.runtimeType &&
+        dataSource.videoSource == expected.videoSource &&
+        dataSource.audioSource == expected.audioSource;
+    if (!sameVideo) return null;
+    // A buffering reopen can precede the first position event, just like retry.
+    return (
+      reuse: !player.state.buffering && !isBuffering.value,
+      resumeAt: player.state.position == Duration.zero ? _pendingStart : null,
+    );
+  }
+
   bool get processing => _session.loading;
   int get playbackIntent => _session.intent;
   int get playbackSource => _session.source;
@@ -852,16 +933,20 @@ class PlPlayerController
   bool autoplayForSource(bool initial) =>
       _session.active ? wantsPlay : initial && !_userPaused;
 
-  void invalidateSource() {
+  void invalidateSource({bool closing = false}) {
     if (_session.active && wantsPlay) _videoPlayerController?.pause();
     _userPaused = false;
     _wakeInitializer();
     endDuck();
     _session.invalidate();
+    _pendingStart = null;
+    audioSessionHandler?.release(this, closing: closing);
     _retry.suspend();
     _backgroundTrack.reset();
     _stopWakeLockTimer();
-    if (playerStatus.isPlaying) WakelockPlus.disable();
+    // A pause may already have updated the status while the delayed release
+    // was still pending, or before the native pause event arrived.
+    _releaseWakeLock();
     cancelLongPressTimer();
     _refreshDelay?.cancel();
     if (Platform.isAndroid) VideoRefresh.update(null);
@@ -909,7 +994,7 @@ class PlPlayerController
     dataStatus.value = .loading;
     return _session
         .replace(
-          autoplay: autoplay,
+          autoplay: autoplay && audioSessionHandler?.owner == null,
           initialize: (current) async {
             try {
               this.isLive = isLive;
@@ -1152,6 +1237,7 @@ class PlPlayerController
     assert(!isLive || seekTo == null);
     if (!_permitted) await _waitForPermission(current);
     if (!current()) return;
+    _pendingStart = seekTo;
     await player.open(
       Media(
         video,
@@ -1168,10 +1254,16 @@ class PlPlayerController
     }
     if (_videoPlayerController case final ctr? when (ctr.current.isNotEmpty)) {
       var media = ctr.current.last;
-      if (!isLive) media = media.copyWith(start: ctr.state.position);
+      if (!isLive) {
+        final current = ctr.state.position;
+        media = media.copyWith(
+          start: current == Duration.zero ? _pendingStart ?? current : current,
+        );
+      }
       return _session.reopen(
         openPaused: () {
           _backgroundTrack.reset();
+          _pendingStart = media.start;
           return ctr.open(media, play: false);
         },
         play: play,
@@ -1203,10 +1295,11 @@ class PlPlayerController
   }
 
   List<StreamSubscription>? _subscriptions;
-  final Set<ValueChanged<Duration>> _positionListeners = {};
-  final Set<ValueChanged<PlayerStatus>> _statusListeners = {};
+  final _positionListeners = _PlaybackListeners<Duration>();
+  final _statusListeners = _PlaybackListeners<PlayerStatus>();
 
   Timer? _wakeLockTimer;
+  bool _wakeRequested = false;
 
   void _startWakeLockTimer() {
     _wakeLockTimer?.cancel();
@@ -1266,15 +1359,24 @@ class PlPlayerController
   }
 
   void _updatePlayingWakeLock() {
-    WakelockPlus.toggle(
-      enable:
-          !Platform.isAndroid ||
-          keepScreenAwake(visible: visible, audioOnly: onlyPlayAudio.value),
-    );
+    _wakeRequested =
+        !_manageTracks ||
+        keepScreenAwake(
+          visible: visible && _canPlay,
+          audioOnly: onlyPlayAudio.value,
+        );
+    WakelockPlus.toggle(enable: _wakeRequested);
+  }
+
+  void _releaseWakeLock() {
+    if (!_wakeRequested) return;
+    _wakeRequested = false;
+    WakelockPlus.disable();
   }
 
   void _stopWakeLock() {
-    WakelockPlus.disable();
+    _wakeLockTimer = null;
+    _releaseWakeLock();
     _updatePlaybackState(debugLabel: 'onVideoPaused');
   }
 
@@ -1311,6 +1413,7 @@ class PlPlayerController
       /// playing
       stream.playing.listen((bool playing) {
         if (!_session.active || (playing && !_canPlay)) return;
+        final source = _session.source;
         if (playing) {
           playerStatus = .playing;
           _stopWakeLockTimer();
@@ -1333,11 +1436,15 @@ class PlPlayerController
 
         _syncBackgroundTrack();
         _syncRefresh();
-        for (final element in _statusListeners) {
-          element(playing ? .playing : .paused);
+        if (!_statusListeners.dispatch(
+          playing ? .playing : .paused,
+          _session,
+          source,
+        )) {
+          return;
         }
 
-        final seconds = videoPlayerController!.state.position.inSeconds;
+        final seconds = player.state.position.inSeconds;
         if (seconds != 0) {
           makeHeartBeat(seconds, type: .status);
         }
@@ -1346,6 +1453,7 @@ class PlPlayerController
       ///completed
       stream.completed.listen((bool completed) {
         if (completed && _session.active && !processing) {
+          final source = _session.source;
           _session.select(false);
           playerStatus = .completed;
           _retry.suspend();
@@ -1353,17 +1461,17 @@ class PlPlayerController
           _syncRefresh();
           _startWakeLockTimer();
 
-          for (final element in _statusListeners) {
-            element(.completed);
+          if (_statusListeners.dispatch(.completed, _session, source)) {
+            makeHeartBeat(-1, type: .completed);
           }
-
-          makeHeartBeat(-1, type: .completed);
         }
       }),
 
       /// position
       stream.position.listen((Duration position) {
         if (!_session.active || processing) return;
+        final source = _session.source;
+        if (position > Duration.zero) _pendingStart = null;
         final posInSeconds = position.inSeconds;
         if (isLive &&
             playerStatus.isPlaying &&
@@ -1377,13 +1485,11 @@ class PlPlayerController
           }
 
           this.position.value = posInSeconds;
-
+          if (_session.source != source) return;
           makeHeartBeat(posInSeconds);
         }
 
-        for (final element in _positionListeners) {
-          element(position);
-        }
+        _positionListeners.dispatch(position, _session, source);
       }),
       stream.duration.listen((Duration duration) {
         updateDuration(duration);
@@ -1419,18 +1525,33 @@ class PlPlayerController
             event.startsWith('tcp: ffurl_read returned ')) {
           final source = dataSource;
           if (!_canPlay) return;
+          final atError = player.state.position;
+          final generation = _session.source;
           _retry.schedule(
             live: isLive,
-            retry: () {
+            canRetry: () {
               if (!identical(player, _videoPlayerController) ||
                   !identical(source, dataSource) ||
+                  generation != _session.source ||
                   !_canPlay ||
                   processing ||
-                  _playerCount == 0) {
-                return;
+                  _session.reopening ||
+                  _playerCount == 0 ||
+                  player.current.isEmpty ||
+                  source is FileSource) {
+                return false;
               }
+              if (isLive) return true;
+              // demuxer-cache-time is an absolute endpoint, not time remaining.
+              // Do not reopen a stream that progressed, was sought, or refilled.
+              final now = player.state.position;
+              return isBuffering.value &&
+                  now == atError &&
+                  player.state.buffer - now <=
+                      const Duration(milliseconds: 500);
+            },
+            retry: () {
               if (!isLive) {
-                if (!isBuffering.value || buffered.value != 0) return;
                 SmartDialog.showToast(
                   '视频链接打开失败，重试中',
                   displayTime: const Duration(milliseconds: 500),
@@ -1478,6 +1599,8 @@ class PlPlayerController
   Future<void> seekTo(Duration position) async {
     if (_playerCount == 0) return;
 
+    _pendingStart = null;
+    _retry.cancelPending();
     _heartDuration = position.inSeconds;
 
     danmakuController?.clear();
@@ -1515,7 +1638,11 @@ class PlPlayerController
 
   /// 播放视频
   Future<void> play({bool repeat = false, bool hideControls = true}) async {
-    if (_playerCount == 0 || !_session.active) return;
+    if (_playerCount == 0 ||
+        !_session.active ||
+        audioSessionHandler?.owner != null) {
+      return;
+    }
     _userPaused = false;
     final intent = _session.select(true);
     if (!_permitted) return;
@@ -1529,17 +1656,29 @@ class PlPlayerController
     }
 
     if (_session.intent != intent || !_canPlay) return;
-    final granted = await audioSessionHandler?.setActive(true);
+    final granted = await audioSessionHandler?.activate(this);
     if (_session.intent != intent || !_canPlay) return;
     if (granted == false) {
       await pause(isInterrupt: true);
       return;
     }
+    final start = _startNative(intent);
+    _starts.add(start);
+    try {
+      await start;
+    } finally {
+      _starts.remove(start);
+    }
+  }
+
+  final _starts = <Future<void>>{};
+
+  Future<void> _startNative(int intent) async {
     final player = _videoPlayerController;
-    final source = playbackSource;
     await player?.play();
     if (_session.intent != intent || !_canPlay) {
-      if (source == playbackSource &&
+      if (identical(player, _videoPlayerController) &&
+          _playerCount > 0 &&
           !_canPlay &&
           player?.state.playing == true) {
         await player?.pause();
@@ -1548,6 +1687,19 @@ class PlPlayerController
     }
 
     playerStatus = .playing;
+  }
+
+  Future<void>? yieldToAudio() {
+    _userPaused = true;
+    if (_starts.isNotEmpty) {
+      // A late play completion may need a second native pause before the
+      // standalone player can safely start.
+      return Future.wait([..._starts, pause()]).then((_) {});
+    }
+    if (wantsPlay || _videoPlayerController?.state.playing == true) {
+      return pause();
+    }
+    return null;
   }
 
   /// 暂停播放
@@ -1567,7 +1719,7 @@ class PlPlayerController
 
     // 主动暂停时让出音频焦点
     if (!isInterrupt) {
-      audioSessionHandler?.setActive(false);
+      audioSessionHandler?.release(this);
     }
   }
 
@@ -1719,6 +1871,19 @@ class PlPlayerController
   bool get isCompleted =>
       videoPlayerController!.state.completed ||
       durationInMilliseconds - positionInMilliseconds <= 50;
+
+  void toggleDanmaku() {
+    final newVal = !enableShowDanmakuAdaptive.value;
+    enableShowDanmakuAdaptive.value = newVal;
+    if (!tempPlayerConf) {
+      setting.put(
+        isLive
+            ? SettingBoxKey.enableShowLiveDanmaku
+            : SettingBoxKey.enableShowDanmaku,
+        newVal,
+      );
+    }
+  }
 
   // 双击播放、暂停
   Future<void> onDoubleTapCenter() async {
@@ -2007,7 +2172,7 @@ class PlPlayerController
     _playerCount = 0;
     if (PlatformUtils.isMobile) WidgetsBinding.instance.removeObserver(this);
     _backgroundSetting.cancel();
-    invalidateSource();
+    invalidateSource(closing: true);
     if (removeSafeArea) {
       showSystemBar();
     }
@@ -2112,9 +2277,14 @@ class PlPlayerController
   }
 
   int _previewGeneration = 0;
+  int _previewFailures = 0;
+  Timer? _previewBackoff;
 
   void _clearPreview() {
     _previewGeneration++;
+    _previewBackoff?.cancel();
+    _previewBackoff = null;
+    _previewFailures = 0;
     hidePreview();
     previewIndex.value = null;
     videoShot = null;
@@ -2123,8 +2293,24 @@ class PlPlayerController
 
   Future<void> getVideoShot() async {
     final generation = _previewGeneration;
-    final result = await VideoHttp.videoshot(bvid: bvid, cid: cid!);
-    if (generation == _previewGeneration) videoShot = result;
+    LoadingState<VideoShotData> result;
+    try {
+      result = await VideoHttp.videoshot(bvid: bvid, cid: cid!);
+    } catch (_) {
+      result = const Error(null);
+    }
+    if (generation != _previewGeneration || _playerCount == 0) return;
+    videoShot = result;
+    if (result is Success<VideoShotData>) {
+      _previewFailures = 0;
+    } else if (_previewFailures < 3) {
+      // Unlock on demand after 2/4/8 s, never fetch in the background.
+      _previewBackoff = Timer(Duration(seconds: 2 << _previewFailures++), () {
+        if (_previewGeneration == generation && identical(videoShot, result)) {
+          videoShot = null;
+        }
+      });
+    }
   }
 
   int _screenshotState = 0;

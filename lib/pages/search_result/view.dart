@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
@@ -69,12 +70,6 @@ class _SearchResultPageState extends State<SearchResultPage>
     final theme = Theme.of(context);
     return SimpleScaffold(
       appBar: AppBar(
-        shape: Border(
-          bottom: BorderSide(
-            color: theme.dividerColor.withValues(alpha: 0.08),
-            width: 1,
-          ),
-        ),
         title: GestureDetector(
           onTap: () {
             if (_isFromSearch) {
@@ -102,9 +97,11 @@ class _SearchResultPageState extends State<SearchResultPage>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             TabBar(
-              overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-              splashFactory: NoSplash.splashFactory,
-              padding: const EdgeInsets.only(top: 4, left: 8, right: 8),
+              padding: EdgeInsets.symmetric(
+                horizontal:
+                    Style.pageInset(MediaQuery.sizeOf(context).width) -
+                    Style.safeSpace,
+              ),
               controller: _tabController,
               tabs: SearchType.actives
                   .map(
@@ -120,25 +117,14 @@ class _SearchResultPageState extends State<SearchResultPage>
                   )
                   .toList(),
               isScrollable: true,
-              indicatorWeight: 0,
-              indicatorPadding: const EdgeInsets.symmetric(
-                horizontal: 3,
-                vertical: 8,
+              indicatorSize: TabBarIndicatorSize.label,
+              labelColor: theme.colorScheme.primary,
+              labelStyle: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w600,
               ),
-              indicator: BoxDecoration(
-                color: theme.colorScheme.secondaryContainer,
-                borderRadius: const BorderRadius.all(Radius.circular(20)),
-              ),
-              indicatorSize: TabBarIndicatorSize.tab,
-              labelColor: theme.colorScheme.onSecondaryContainer,
-              labelStyle:
-                  TabBarTheme.of(
-                    context,
-                  ).labelStyle?.copyWith(fontSize: 13) ??
-                  const TextStyle(fontSize: 13),
-              dividerColor: Colors.transparent,
+              unselectedLabelStyle: theme.textTheme.bodyMedium,
+              unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
               dividerHeight: 0,
-              unselectedLabelColor: theme.colorScheme.outline,
               tabAlignment: TabAlignment.start,
               onTap: (index) {
                 if (!_tabController.indexIsChanging) {

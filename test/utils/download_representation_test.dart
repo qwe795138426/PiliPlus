@@ -15,6 +15,7 @@ class _Adapter implements HttpClientAdapter {
   final List<int>? bytes;
   final cancelled = Completer<void>();
   final requests = <RequestOptions>[];
+  void Function()? beforeResponse;
 
   @override
   Future<ResponseBody> fetch(
@@ -23,6 +24,7 @@ class _Adapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
+    beforeResponse?.call();
     final source = StreamController<Uint8List>(onCancel: cancelled.complete);
     if (bytes case final data?) {
       source.add(Uint8List.fromList(data));
@@ -48,13 +50,14 @@ void main() {
     int code,
     DownloadStatus expected, {
     String? track,
+    void Function()? beforeResponse,
     List<int>? bytes,
     Map<String, List<String>> headers = const {},
   }) async {
     final adapter = _Adapter(code, {
       'content-length': ['2'],
       ...headers,
-    }, bytes);
+    }, bytes)..beforeResponse = beforeResponse;
     final dio = Dio(BaseOptions(headers: {'accept-encoding': 'br, gzip'}))
       ..httpClientAdapter = adapter;
     dio.interceptors.add(RetryInterceptor(dio, 3, 1));
@@ -74,6 +77,136 @@ void main() {
     expect(manager.status, expected);
     expect(adapter.requests.single.headers['accept-encoding'], 'identity');
     return adapter.requests.single;
+  }
+
+  for (final etag in [null, '"a"']) {
+    test(
+      '206 and 416 without repeated ETag respect saved size and If-Range ($etag)',
+      () async {
+        await file.writeAsBytes([]);
+        await run(
+          200,
+          .failDownload,
+          track: 'video',
+          bytes: [1, 2],
+          headers: {
+            'content-length': ['4'],
+            if (etag != null) 'etag': [etag],
+          },
+        );
+        for (final (code, range, length) in [
+          (416, 'bytes */2', '2'),
+          (206, 'bytes 2-4/5', '3'),
+          (206, 'bytes 1-3/4', '3'),
+          (206, 'bytes 2-3/4', '1'),
+        ]) {
+          await run(
+            code,
+            .failDownload,
+            track: 'video',
+            headers: {
+              'content-range': [range],
+              'content-length': [length],
+            },
+          );
+          expect(file.readAsBytesSync(), [1, 2]);
+        }
+        final partial = await run(
+          206,
+          .completed,
+          track: 'video',
+          bytes: [3, 4],
+          headers: {
+            'content-range': ['bytes 2-3/4'],
+          },
+        );
+        expect(partial.headers['range'], 'bytes=2-');
+        expect(partial.headers['if-range'], etag);
+        expect(file.readAsBytesSync(), [1, 2, 3, 4]);
+        if (etag != null) {
+          await run(
+            416,
+            .failDownload,
+            track: 'video',
+            headers: {
+              'content-range': ['bytes */4'],
+              'etag': ['"b"'],
+            },
+          );
+        }
+        final complete = await run(
+          416,
+          .completed,
+          track: 'video',
+          headers: {
+            'content-range': ['bytes */4'],
+          },
+        );
+        expect(complete.headers['range'], 'bytes=4-');
+        expect(complete.headers['if-range'], etag);
+        await run(
+          200,
+          .completed,
+          track: 'video',
+          bytes: [9, 8],
+          headers: {
+            'etag': ['"b"'],
+          },
+        );
+        expect(file.readAsBytesSync(), [9, 8]);
+      },
+    );
+  }
+  test('a weak validator is not sent as If-Range', () async {
+    await file.writeAsBytes([]);
+    await run(
+      200,
+      .failDownload,
+      track: 'video',
+      bytes: [1, 2],
+      headers: {
+        'content-length': ['4'],
+        'etag': ['W/"a"'],
+      },
+    );
+    final request = await run(
+      206,
+      .completed,
+      track: 'video',
+      bytes: [3, 4],
+      headers: {
+        'content-range': ['bytes 2-3/4'],
+      },
+    );
+    expect(request.headers.containsKey('if-range'), isFalse);
+    expect(file.readAsBytesSync(), [1, 2, 3, 4]);
+  });
+
+  test('200 carrying a partial Content-Range cannot replace a file', () async {
+    await run(
+      200,
+      .failDownload,
+      bytes: [3, 4],
+      headers: {
+        'content-range': ['bytes 2-3/4'],
+      },
+    );
+    expect(file.readAsBytesSync(), [1, 2]);
+  });
+
+  for (final code in [206, 416]) {
+    test('$code checks local size again after the request', () async {
+      await run(
+        code,
+        .failDownload,
+        bytes: [3, 4],
+        headers: {
+          'content-range': [code == 206 ? 'bytes 2-3/4' : 'bytes */2'],
+        },
+        beforeResponse: () => file.writeAsBytesSync([9]),
+      );
+      expect(file.readAsBytesSync(), [9]);
+    });
   }
 
   for (final encoding in ['br', 'gzip']) {
@@ -124,11 +257,13 @@ void main() {
           200,
           .completed,
           track: original,
-          bytes: [3, 4],
+          bytes: [3, 4, 5, 6],
           headers: {
             'etag': ['"a"'],
+            'content-length': ['4'],
           },
         );
+        file.writeAsBytesSync([3, 4]);
         expect(first.headers.containsKey('range'), isFalse);
         for (final code in [206, 416, 200]) {
           final bad = await run(

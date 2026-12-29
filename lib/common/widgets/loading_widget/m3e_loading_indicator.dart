@@ -5,10 +5,15 @@ class M3ELoadingIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LoadingIndicator(
-      polygons: _indeterminatePolygons,
-      color: ColorScheme.of(context).secondaryFixedDim,
-      constraints: const BoxConstraints(minWidth: 60.0, minHeight: 60.0),
+    final color = ColorScheme.of(context).primary;
+    return Semantics(
+      label: '正在加载',
+      child: SizedBox.square(
+        dimension: 48,
+        child: MediaQuery.disableAnimationsOf(context)
+            ? Icon(Icons.hourglass_empty_rounded, color: color, size: 28)
+            : LoadingIndicator(polygons: _indeterminatePolygons, color: color),
+      ),
     );
   }
 }

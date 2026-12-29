@@ -98,12 +98,12 @@ class ZanButtonGrpc extends StatelessWidget {
     final action = replyItem.replyControl.action;
     final isLike = action == $fixnum.Int64.ONE;
     final isDislike = action == $fixnum.Int64.TWO;
-    final outline = theme.colorScheme.outline;
+    final outline = theme.colorScheme.onSurfaceVariant;
     final primary = theme.colorScheme.primary;
     final ButtonStyle style = TextButton.styleFrom(
       padding: EdgeInsets.zero,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.compact,
+      visualDensity: VisualDensity.standard,
     );
 
     @pragma('vm:prefer-inline')
@@ -125,13 +125,13 @@ class ZanButtonGrpc extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          height: 32,
+          height: 40,
           child: TextButton(
             style: const ButtonStyle(
-              visualDensity: .compact,
+              visualDensity: .standard,
               tapTargetSize: .shrinkWrap,
               padding: WidgetStatePropertyAll(.zero),
-              minimumSize: WidgetStatePropertyAll(.square(40)),
+              minimumSize: WidgetStatePropertyAll(.square(44)),
             ),
             onPressed: isLogin
                 ? () => wrapProcessing(onHateReply)
@@ -147,7 +147,7 @@ class ZanButtonGrpc extends StatelessWidget {
           ),
         ),
         SizedBox(
-          height: 32,
+          height: 40,
           child: TextButton(
             style: style,
             onPressed: isLogin

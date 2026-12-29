@@ -12,6 +12,7 @@ class PlaybackSession {
   bool _active = false;
 
   bool get loading => _loading;
+  bool get reopening => _reopening != null;
   bool get active => _active;
   bool get wantsPlay => _wantsPlay;
   int get intent => _intent;

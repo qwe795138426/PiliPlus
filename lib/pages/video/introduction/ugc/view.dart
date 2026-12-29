@@ -29,6 +29,7 @@ import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/action_item.dart';
+import 'package:PiliPlus/pages/video/introduction/ugc/widgets/video_action_bar.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/page.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/season.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/ugc_intro_layout.dart';
@@ -111,7 +112,12 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
 
     Widget stat = _buildInfo(videoDetail.stat, videoDetail.pubdate);
     if (introController.enableAi) {
-      stat = Stack(clipBehavior: .none, children: [stat, _aiBtn]);
+      stat = Row(
+        children: [
+          Expanded(child: stat),
+          _aiBtn,
+        ],
+      );
     }
 
     final body = GestureDetector(
@@ -195,7 +201,12 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
     }
 
     final intro = SliverPadding(
-      padding: const .fromLTRB(Style.safeSpace, 10, Style.safeSpace, 0),
+      padding: EdgeInsets.fromLTRB(
+        Style.pageInset(MediaQuery.sizeOf(context).width),
+        12,
+        Style.pageInset(MediaQuery.sizeOf(context).width),
+        0,
+      ),
       sliver: SliverUgcIntro(
         child: UgcIntroLayout(
           isPortrait: isPortrait,
@@ -221,14 +232,14 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
               child: Icon(
                 size: 13,
                 Icons.error_outline,
-                color: colorScheme.outline,
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
           ),
           TextSpan(text: argueMsg),
         ],
       ),
-      style: TextStyle(fontSize: 12, color: colorScheme.outline),
+      style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
     );
   }
 
@@ -266,9 +277,9 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
 
   List<Widget> _infos(VideoDetailData videoDetail) => [
     const SizedBox(height: 8, width: .infinity),
-    Row(
+    Wrap(
       spacing: 12,
-      mainAxisSize: .min,
+      runSpacing: 6,
       children: [
         GestureDetector(
           onTap: () => Utils.copyText(introController.bvid),
@@ -290,7 +301,7 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
       const SizedBox(height: 8),
       SelectionText.rich(
         buildDesc(descV2),
-        style: const TextStyle(height: 1.4),
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.6),
       ),
     ],
     NoTranslucentArea(
@@ -414,14 +425,14 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
       if (isSelectable) {
         return SelectionText.rich(
           textSpan,
-          style: const TextStyle(fontSize: 16),
+          style: Theme.of(context).textTheme.titleMedium,
         );
       }
       return Text.rich(
         textSpan,
         maxLines: isExpand ? null : 2,
         overflow: isExpand ? null : .ellipsis,
-        style: const TextStyle(fontSize: 16),
+        style: Theme.of(context).textTheme.titleMedium,
       );
     }
 
@@ -439,9 +450,9 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
           onPressed: () => introController.actionRelationMod(context),
           style: TextButton.styleFrom(
             tapTargetSize: .shrinkWrap,
-            visualDensity: const VisualDensity(vertical: -2.8),
+            minimumSize: const Size(64, 40),
             foregroundColor: attr != 0
-                ? colorScheme.outline
+                ? colorScheme.onSurfaceVariant
                 : colorScheme.onSecondaryContainer,
             backgroundColor: attr != 0
                 ? colorScheme.onInverseSurface
@@ -464,87 +475,83 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
   }
 
   Widget actionGrid(bool isLoading, VideoStat? stat) {
-    return SizedBox(
-      height: 48,
-      child: Row(
-        crossAxisAlignment: .start,
-        children: [
-          Obx(
-            () => ActionItem(
-              animation: introController.tripleAnimation,
-              icon: const Icon(FontAwesomeIcons.thumbsUp),
-              selectIcon: const Icon(FontAwesomeIcons.solidThumbsUp),
-              selectStatus: introController.hasLike.value,
-              semanticsLabel: '点赞',
-              text: !isLoading ? NumUtils.numFormat(stat!.like) : null,
-              onStartTriple: introController.onStartTriple,
-              onCancelTriple: introController.onCancelTriple,
+    return VideoActionBar(
+      children: [
+        Obx(
+          () => ActionItem(
+            animation: introController.tripleAnimation,
+            icon: const Icon(FontAwesomeIcons.thumbsUp),
+            selectIcon: const Icon(FontAwesomeIcons.solidThumbsUp),
+            selectStatus: introController.hasLike.value,
+            semanticsLabel: '点赞',
+            text: !isLoading ? NumUtils.numFormat(stat!.like) : null,
+            onStartTriple: introController.onStartTriple,
+            onCancelTriple: introController.onCancelTriple,
+          ),
+        ),
+        Obx(
+          () => ActionItem(
+            icon: const Icon(FontAwesomeIcons.thumbsDown),
+            selectIcon: const Icon(FontAwesomeIcons.solidThumbsDown),
+            onTap: () => introController.handleAction(
+              introController.actionDislikeVideo,
             ),
+            selectStatus: introController.hasDislike.value,
+            semanticsLabel: '点踩',
+            text: "点踩",
           ),
-          Obx(
-            () => ActionItem(
-              icon: const Icon(FontAwesomeIcons.thumbsDown),
-              selectIcon: const Icon(FontAwesomeIcons.solidThumbsDown),
-              onTap: () => introController.handleAction(
-                introController.actionDislikeVideo,
-              ),
-              selectStatus: introController.hasDislike.value,
-              semanticsLabel: '点踩',
-              text: "点踩",
+        ),
+        Obx(
+          () => ActionItem(
+            animation: introController.tripleAnimation,
+            icon: const Icon(FontAwesomeIcons.b),
+            selectIcon: const Icon(FontAwesomeIcons.b),
+            onTap: introController.actionCoinVideo,
+            selectStatus: introController.hasCoin,
+            semanticsLabel: '投币',
+            text: !isLoading ? NumUtils.numFormat(stat!.coin) : null,
+          ),
+        ),
+        Obx(
+          () => ActionItem(
+            animation: introController.tripleAnimation,
+            icon: const Icon(FontAwesomeIcons.star),
+            selectIcon: const Icon(FontAwesomeIcons.solidStar),
+            onTap: () => introController.showFavBottomSheet(context),
+            onLongPress: () => introController.showFavBottomSheet(
+              context,
+              isLongPress: true,
             ),
+            selectStatus: introController.hasFav.value,
+            semanticsLabel: '收藏',
+            text: !isLoading ? NumUtils.numFormat(stat!.favorite) : null,
           ),
-          Obx(
-            () => ActionItem(
-              animation: introController.tripleAnimation,
-              icon: const Icon(FontAwesomeIcons.b),
-              selectIcon: const Icon(FontAwesomeIcons.b),
-              onTap: introController.actionCoinVideo,
-              selectStatus: introController.hasCoin,
-              semanticsLabel: '投币',
-              text: !isLoading ? NumUtils.numFormat(stat!.coin) : null,
-            ),
+        ),
+        ActionItem(
+          icon: const Icon(CustomIcons.download),
+          onTap: () => videoDetailCtr.onDownload(context),
+          text: '缓存',
+          semanticsLabel: '缓存',
+        ),
+        Obx(
+          () => ActionItem(
+            icon: const Icon(FontAwesomeIcons.clock),
+            selectIcon: const Icon(FontAwesomeIcons.solidClock),
+            onTap: () =>
+                introController.handleAction(introController.viewLater),
+            selectStatus: introController.hasLater.value,
+            semanticsLabel: '再看',
+            text: '再看',
           ),
-          Obx(
-            () => ActionItem(
-              animation: introController.tripleAnimation,
-              icon: const Icon(FontAwesomeIcons.star),
-              selectIcon: const Icon(FontAwesomeIcons.solidStar),
-              onTap: () => introController.showFavBottomSheet(context),
-              onLongPress: () => introController.showFavBottomSheet(
-                context,
-                isLongPress: true,
-              ),
-              selectStatus: introController.hasFav.value,
-              semanticsLabel: '收藏',
-              text: !isLoading ? NumUtils.numFormat(stat!.favorite) : null,
-            ),
-          ),
-          ActionItem(
-            icon: const Icon(CustomIcons.download),
-            onTap: () => videoDetailCtr.onDownload(context),
-            text: '缓存',
-            semanticsLabel: '缓存',
-          ),
-          Obx(
-            () => ActionItem(
-              icon: const Icon(FontAwesomeIcons.clock),
-              selectIcon: const Icon(FontAwesomeIcons.solidClock),
-              onTap: () =>
-                  introController.handleAction(introController.viewLater),
-              selectStatus: introController.hasLater.value,
-              semanticsLabel: '再看',
-              text: '再看',
-            ),
-          ),
-          ActionItem(
-            icon: const Icon(FontAwesomeIcons.shareFromSquare),
-            onTap: () => introController.actionShareVideo(context),
-            selectStatus: false,
-            semanticsLabel: '分享',
-            text: !isLoading ? NumUtils.numFormat(stat!.share!) : null,
-          ),
-        ],
-      ),
+        ),
+        ActionItem(
+          icon: const Icon(FontAwesomeIcons.shareFromSquare),
+          onTap: () => introController.actionShareVideo(context),
+          selectStatus: false,
+          semanticsLabel: '分享',
+          text: !isLoading ? NumUtils.numFormat(stat!.share!) : null,
+        ),
+      ],
     );
   }
 
@@ -870,7 +877,10 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
               ),
               Text(
                 item.title!,
-                style: TextStyle(fontSize: 12, color: colorScheme.outline),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -905,25 +915,32 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
               vipStatus: userStat.card?.vip?.status,
               officialType: userStat.card?.official?.type,
             ),
-            Column(
-              crossAxisAlignment: .start,
-              children: [
-                Text(
-                  userStat.card?.name ?? "",
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: isVip && userStat.card?.vip?.type == 2
-                        ? colorScheme.vipColor
-                        : null,
+            Flexible(
+              child: Column(
+                crossAxisAlignment: .start,
+                children: [
+                  Text(
+                    userStat.card?.name ?? "",
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: isVip && userStat.card?.vip?.type == 2
+                          ? colorScheme.vipColor
+                          : null,
+                    ),
                   ),
-                ),
-                Text(
-                  '${NumUtils.numFormat(userStat.follower)}粉丝    ${'${NumUtils.numFormat(userStat.archiveCount)}视频'}',
-                  style: TextStyle(fontSize: 12, color: colorScheme.outline),
-                ),
-              ],
+                  Text(
+                    '${NumUtils.numFormat(userStat.follower)}粉丝    ${'${NumUtils.numFormat(userStat.archiveCount)}视频'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         );
@@ -932,46 +949,52 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
   );
 
   Widget _buildInfo(VideoStat? stat, int? pubdate) {
-    return Row(
-      spacing: 10,
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
+      runSpacing: 4,
       children: [
         StatWidget(
           type: .play,
           value: stat?.view,
-          color: colorScheme.outline,
+          color: colorScheme.onSurfaceVariant,
         ),
         StatWidget(
           type: .danmaku,
           value: stat?.danmaku,
-          color: colorScheme.outline,
+          color: colorScheme.onSurfaceVariant,
         ),
         Text(
           DateFormatUtils.format(pubdate),
           style: TextStyle(
             fontSize: 12,
-            color: colorScheme.outline,
+            color: colorScheme.onSurfaceVariant,
           ),
         ),
         if (MineController.anonymity.value)
           Icon(
             MdiIcons.incognito,
             size: 15,
-            color: colorScheme.outline,
+            color: colorScheme.onSurfaceVariant,
             semanticLabel: '无痕',
           ),
         if (introController.isShowOnlineTotal)
           Obx(
             () => Text(
               '${introController.total.value}人在看',
-              style: TextStyle(fontSize: 12, color: colorScheme.outline),
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
       ],
     );
   }
 
-  Widget get _aiBtn => Positioned(
-    right: 8,
+  Widget get _aiBtn => SizedBox(
+    width: 44,
+    height: 44,
     child: Center(
       child: GestureDetector(
         behavior: .opaque,

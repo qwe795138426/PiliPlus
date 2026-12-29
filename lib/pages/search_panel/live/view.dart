@@ -5,6 +5,7 @@ import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/search_panel/controller.dart';
 import 'package:PiliPlus/pages/search_panel/live/widgets/item.dart';
 import 'package:PiliPlus/pages/search_panel/view.dart';
+import 'package:PiliPlus/pages/live/widgets/live_card_layout.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,18 +46,15 @@ class _SearchLivePanelState
     );
   }
 
-  late final gridDelegate = SliverGridDelegateWithExtentAndRatio(
-    maxCrossAxisExtent: Grid.smallCardWidth,
-    crossAxisSpacing: Style.cardSpace,
-    mainAxisSpacing: Style.cardSpace,
-    childAspectRatio: Style.aspectRatio,
-    mainAxisExtent: MediaQuery.textScalerOf(context).scale(80),
-  );
+  SliverGridDelegateWithExtentAndRatio get gridDelegate =>
+      LiveGrid.withAuthor.delegate(context);
 
   @override
   Widget buildList(List<SearchLiveItemModel> list) {
     return SliverPadding(
-      padding: const .only(left: Style.safeSpace, right: Style.safeSpace),
+      padding: EdgeInsets.symmetric(
+        horizontal: Style.pageInset(MediaQuery.sizeOf(context).width),
+      ),
       sliver: SliverGrid.builder(
         gridDelegate: gridDelegate,
         itemBuilder: (context, index) {
@@ -72,12 +70,14 @@ class _SearchLivePanelState
 
   @override
   Widget get buildLoading => SliverPadding(
-    padding: const .only(left: Style.safeSpace, right: Style.safeSpace),
+    padding: EdgeInsets.symmetric(
+      horizontal: Style.pageInset(MediaQuery.sizeOf(context).width),
+    ),
     sliver: SliverGrid(
       gridDelegate: gridDelegate,
       delegate: const SliverSingleChildDelegate(
         count: 10,
-        child: VideoCardVSkeleton(),
+        child: VideoCardVSkeleton(metadataRows: 1),
       ),
     ),
   );

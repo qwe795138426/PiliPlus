@@ -1,3 +1,5 @@
+import 'package:PiliPlus/common/style.dart';
+
 import 'dart:async' show StreamSubscription;
 
 import 'package:PiliPlus/common/assets.dart';
@@ -124,7 +126,7 @@ class _EpisodePanelState extends State<EpisodePanel> {
     return Text(
       ' 正在播放：${currEpisode.longTitle ?? currEpisode.title}',
       overflow: .ellipsis,
-      style: TextStyle(fontSize: 12, color: colorScheme.outline),
+      style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
     );
   }
 
@@ -161,7 +163,7 @@ class _EpisodePanelState extends State<EpisodePanel> {
           ),
         ),
         SizedBox(
-          height: 60,
+          height: 64 + (MediaQuery.textScalerOf(context).scale(13) - 13) * 2.5,
           child: ListView.builder(
             padding: .zero,
             itemExtent: kPageItemExtent,
@@ -180,16 +182,20 @@ class _EpisodePanelState extends State<EpisodePanel> {
     final item = _episodes[index];
     final isCurr = index == _index;
     final hasLongTitle = item.longTitle?.isNotEmpty == true;
-    final color = isCurr ? colorScheme.primary : colorScheme.onSurface;
+    final color = isCurr
+        ? colorScheme.onSecondaryContainer
+        : colorScheme.onSurface;
     return Container(
       width: kPageItemExtent,
-      height: 60,
+      height: 64 + (MediaQuery.textScalerOf(context).scale(13) - 13) * 2.5,
       margin: index != _episodes.length - 1 ? const .only(right: 10) : null,
       child: Material(
-        color: colorScheme.onInverseSurface,
-        borderRadius: const .all(.circular(6)),
+        color: isCurr
+            ? colorScheme.secondaryContainer
+            : colorScheme.surfaceContainerLow,
+        shape: Style.panelShape(colorScheme, selected: isCurr),
         child: InkWell(
-          borderRadius: const .all(.circular(6)),
+          borderRadius: const .all(.circular(12)),
           onTap: () {
             if (isCurr) return;
             if (item.badge == '会员' && !_isVip) {
@@ -208,6 +214,7 @@ class _EpisodePanelState extends State<EpisodePanel> {
                     Expanded(
                       child: Text.rich(
                         maxLines: hasLongTitle ? 1 : 2,
+                        overflow: TextOverflow.ellipsis,
                         TextSpan(
                           children: [
                             if (isCurr)

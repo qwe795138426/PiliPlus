@@ -32,7 +32,6 @@ mixin DafeiyuFilterMixin<R> on ReplyController<R> {
 
   @override
   Future<void> onReload() {
-    invalidateListRequest();
     _clearVerdicts();
     upMid = null;
     hasUpTop = false;

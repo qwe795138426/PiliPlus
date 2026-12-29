@@ -39,18 +39,14 @@ subprojects {
                 }
             }
 
-            val pluginCompileSdkStr = androidExtension.compileSdkVersion
-            val pluginCompileSdk = pluginCompileSdkStr
-                ?.removePrefix("android-")
-                ?.toIntOrNull()
-            if (pluginCompileSdk != null && pluginCompileSdk < 36) {
-                project.logger.error(
-                    "Warning: Overriding compileSdk version in Flutter plugin: ${project.name} " +
-                            "from $pluginCompileSdk to 36 (to work around https://issuetracker.google.com/issues/199180389).\n" +
-                            "If there is not a new version of ${project.name}, consider filing an issue against ${project.name} " +
-                            "to increase their compileSdk to the latest (otherwise try updating to the latest version)."
-                )
-                androidExtension.setCompileSdkVersion(36)
+            // Flutter plugins may still default to API 36 and older NDKs.
+            if (project.plugins.hasPlugin("com.android.library")) {
+                val library = project.extensions.getByType<com.android.build.api.dsl.LibraryExtension>()
+                library.compileSdk {
+                    version = release(37) { minorApiLevel = 2 }
+                }
+                library.buildToolsVersion = "37.0.0"
+                library.ndkVersion = "30.0.16248370"
             }
         }
 

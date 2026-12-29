@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/motion.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/flutter/live_list_view.dart';
 import 'package:PiliPlus/common/widgets/flutter/popup_menu.dart';
@@ -9,6 +10,7 @@ import 'package:PiliPlus/http/live.dart';
 import 'package:PiliPlus/models_new/live/live_danmaku/danmaku_msg.dart';
 import 'package:PiliPlus/models_new/live/live_superchat/item.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
+import 'package:PiliPlus/pages/live_room/widgets/room_chrome.dart';
 import 'package:PiliPlus/pages/live_room/superchat/superchat_card.dart';
 import 'package:PiliPlus/pages/member/widget/medal_widget.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
@@ -33,12 +35,9 @@ class LiveRoomChatPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    late final bg = isPP
-        ? Colors.black.withValues(alpha: 0.4)
-        : const Color(0x15FFFFFF);
     late final nameColor = isPP
-        ? Colors.white.withValues(alpha: 0.9)
-        : Colors.white.withValues(alpha: 0.6);
+        ? Colors.white70
+        : ColorScheme.of(context).onSurfaceVariant;
     late final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     late final colorScheme = ColorScheme.of(context);
     late final primary = colorScheme.isDark
@@ -79,64 +78,51 @@ class LiveRoomChatPanel extends StatelessWidget {
                     }
                   }
                 }
-                return Align(
-                  alignment: Alignment.centerLeft,
-                  child: Builder(
-                    builder: (itemContext) {
-                      return Container(
-                        padding: const .symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: bg,
-                          borderRadius: const .all(.circular(14)),
-                        ),
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              if (item.extra.mid == liveRoomController.ruid)
-                                const WidgetSpan(
-                                  child: Padding(
-                                    padding: .only(right: 4),
-                                    child: PBadge(
-                                      text: '主播',
-                                      isStack: false,
-                                      type: .line_primary,
-                                    ),
-                                  ),
-                                ),
-                              ?medal,
-                              TextSpan(
-                                text: '${item.name}: ',
-                                style: TextStyle(
-                                  color: nameColor,
-                                  fontSize: 14,
-                                ),
-                                recognizer: item.extra.mid == 0
-                                    ? null
-                                    : (NoDeadlineTapGestureRecognizer()
-                                        ..onTapUp = (e) => _showMsgMenu(
-                                          context,
-                                          itemContext,
-                                          e,
-                                          item,
-                                        )),
-                              ),
-                              if (item.reply case final reply?)
-                                TextSpan(
-                                  text: '@${reply.name} ',
-                                  style: TextStyle(
-                                    color: primary,
-                                    fontSize: 14,
-                                  ),
-                                  recognizer: NoDeadlineTapGestureRecognizer()
-                                    ..onTap = () =>
-                                        Get.toNamed('/member?mid=${reply.mid}'),
-                                ),
-                              _buildMsg(devicePixelRatio, item),
-                            ],
+                return Builder(
+                  builder: (itemContext) => LiveChatMessage(
+                    overVideo: isPP,
+                    spans: [
+                      if (item.extra.mid == liveRoomController.ruid)
+                        const WidgetSpan(
+                          child: Padding(
+                            padding: .only(right: 4),
+                            child: PBadge(
+                              text: '主播',
+                              isStack: false,
+                              type: .line_primary,
+                            ),
                           ),
                         ),
-                      );
-                    },
+                      ?medal,
+                      TextSpan(
+                        text: '${item.name}: ',
+                        style: TextStyle(
+                          color: nameColor,
+                          fontSize: 14,
+                        ),
+                        recognizer: item.extra.mid == 0
+                            ? null
+                            : (NoDeadlineTapGestureRecognizer()
+                                ..onTapUp = (e) => _showMsgMenu(
+                                  context,
+                                  itemContext,
+                                  e,
+                                  item,
+                                )),
+                      ),
+                      if (item.reply case final reply?)
+                        TextSpan(
+                          text: '@${reply.name} ',
+                          style: TextStyle(
+                            color: primary,
+                            fontSize: 14,
+                          ),
+                          recognizer: NoDeadlineTapGestureRecognizer()
+                            ..onTap = () =>
+                                Get.toNamed('/member?mid=${reply.mid}'),
+                        ),
+                      _buildMsg(devicePixelRatio, item),
+                    ],
                   ),
                 );
               }
@@ -159,7 +145,7 @@ class LiveRoomChatPanel extends StatelessWidget {
               onPressed: () {
                 final item = SuperChatItem.random;
                 liveRoomController
-                  ..superChatMsg.insert(0, item)
+                  ..addSuperChat(item)
                   ..addDm(item);
               },
               child: const Text('add superchat'),
@@ -186,13 +172,16 @@ class LiveRoomChatPanel extends StatelessWidget {
               final isEmpty = liveRoomController.superChatMsg.isEmpty;
               return AnimatedOpacity(
                 opacity: isEmpty ? 0 : 1,
-                duration: const Duration(milliseconds: 120),
+                duration: AppMotion.duration(context, AppMotion.feedback),
                 child: GestureDetector(
                   onTap: isEmpty
                       ? null
                       : () => liveRoomController.pageController?.animateToPage(
                           1,
-                          duration: const Duration(milliseconds: 200),
+                          duration: AppMotion.duration(
+                            context,
+                            AppMotion.reveal,
+                          ),
                           curve: Curves.easeInOut,
                         ),
                   child: Container(
@@ -290,10 +279,6 @@ class LiveRoomChatPanel extends StatelessWidget {
           spanChildren.add(
             TextSpan(
               text: nonMatchStr,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-              ),
             ),
           );
           return '';
@@ -303,10 +288,6 @@ class LiveRoomChatPanel extends StatelessWidget {
     } else {
       return TextSpan(
         text: obj.text,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 14,
-        ),
       );
     }
   }
@@ -335,28 +316,33 @@ class LiveRoomChatPanel extends StatelessWidget {
       position: RelativeRect.fromLTRB(dx, dy, dx, 0),
       items: <PopupMenuEntry<Never>>[
         CustomPopupMenuItem(
-          height: 38,
+          height: 48,
           child: Text(item.name, style: const TextStyle(fontSize: 13)),
         ),
         const CustomPopupMenuDivider(height: 1),
         PopupMenuItem(
-          height: 38,
+          height: 48,
+          onTap: () => Utils.copyText(item.text),
+          child: const Text('复制弹幕文本', style: TextStyle(fontSize: 13)),
+        ),
+        PopupMenuItem(
+          height: 48,
           onTap: () => Utils.copyText(Utils.jsonEncoder.convert(item.toJson())),
           child: const Text('复制弹幕信息', style: TextStyle(fontSize: 13)),
         ),
         PopupMenuItem(
-          height: 38,
+          height: 48,
           onTap: () => Get.toNamed('/member?mid=${item.extra.mid}'),
           child: const Text('去TA的个人空间', style: TextStyle(fontSize: 13)),
         ),
         if (liveRoomController.isMainLogin) ...[
           PopupMenuItem(
-            height: 38,
+            height: 48,
             onTap: () => liveRoomController.onAtUser(item),
             child: const Text('@TA', style: TextStyle(fontSize: 13)),
           ),
           PopupMenuItem(
-            height: 38,
+            height: 48,
             onTap: () async {
               final res = await LiveHttp.liveShieldUser(
                 uid: item.extra.mid,
@@ -372,7 +358,7 @@ class LiveRoomChatPanel extends StatelessWidget {
             child: const Text('屏蔽发送者', style: TextStyle(fontSize: 13)),
           ),
           PopupMenuItem(
-            height: 38,
+            height: 48,
             onTap: () => HeaderControl.reportLiveDanmaku(
               context,
               roomId: liveRoomController.roomId,

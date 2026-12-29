@@ -19,6 +19,7 @@ import 'package:PiliPlus/pages/video/introduction/pgc/widgets/episode.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/widgets/season.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/widgets/section.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/action_item.dart';
+import 'package:PiliPlus/pages/video/introduction/ugc/widgets/video_action_bar.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
@@ -234,7 +235,7 @@ class _PgcIntroPageState extends State<PgcIntroPage> {
                 vertical: 10,
               ),
               visualDensity: VisualDensity.compact,
-              foregroundColor: isFollowed ? colorScheme.outline : null,
+              foregroundColor: isFollowed ? colorScheme.onSurfaceVariant : null,
               backgroundColor: isFollowed ? colorScheme.onInverseSurface : null,
             ),
             onPressed: followStatus == -1
@@ -267,17 +268,15 @@ class _PgcIntroPageState extends State<PgcIntroPage> {
           );
         },
       );
-      Widget title() => Row(
+      Widget title() => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 20,
+        spacing: 6,
         children: [
-          Expanded(
-            child: Text(
-              item.title!,
-              style: const TextStyle(fontSize: 16),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+          Text(
+            item.title!,
+            style: Theme.of(context).textTheme.titleMedium,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
           ),
           subBtn(),
         ],
@@ -285,7 +284,7 @@ class _PgcIntroPageState extends State<PgcIntroPage> {
       List<Widget> desc() => [
         Text(
           item.newEp!.desc!,
-          style: TextStyle(fontSize: 12, color: colorScheme.outline),
+          style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
         ),
         Text.rich(
           TextSpan(
@@ -297,7 +296,7 @@ class _PgcIntroPageState extends State<PgcIntroPage> {
               ),
             ],
           ),
-          style: TextStyle(fontSize: 12, color: colorScheme.outline),
+          style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
         ),
       ];
       Widget stat() => Wrap(
@@ -315,8 +314,8 @@ class _PgcIntroPageState extends State<PgcIntroPage> {
           introController.videoTags.value,
         ),
         behavior: HitTestBehavior.opaque,
-        child: SizedBox(
-          height: 153,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 153),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -325,10 +324,12 @@ class _PgcIntroPageState extends State<PgcIntroPage> {
               const SizedBox(height: 5),
               if (isPortrait) ...desc(),
               const SizedBox(height: 5),
-              Expanded(
-                child: Text(
-                  '简介：${item.evaluate}',
-                  style: TextStyle(fontSize: 13, color: colorScheme.outline),
+              Text(
+                '简介：${item.evaluate}',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -362,7 +363,7 @@ class _PgcIntroPageState extends State<PgcIntroPage> {
                       role,
                       style: TextStyle(
                         fontSize: 12,
-                        color: colorScheme.outline,
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
                 ],
@@ -394,7 +395,7 @@ class _PgcIntroPageState extends State<PgcIntroPage> {
         ],
         Text(
           item.title!,
-          style: const TextStyle(fontSize: 16),
+          style: Theme.of(context).textTheme.titleMedium,
         ),
         if (item.subtitle?.isNotEmpty == true) ...[
           const SizedBox(height: 5),
@@ -411,75 +412,71 @@ class _PgcIntroPageState extends State<PgcIntroPage> {
   }
 
   Widget actionGrid(PgcStat stat, PgcIntroController introController) {
-    return SizedBox(
-      height: 48,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Obx(
-            () => ActionItem(
-              animation: introController.tripleAnimation,
-              icon: const Icon(FontAwesomeIcons.thumbsUp),
-              selectIcon: const Icon(FontAwesomeIcons.solidThumbsUp),
-              selectStatus: introController.hasLike.value,
-              semanticsLabel: '点赞',
-              text: NumUtils.numFormat(stat.like),
-              onStartTriple: introController.onStartTriple,
-              onCancelTriple: introController.onCancelTriple,
+    return VideoActionBar(
+      children: [
+        Obx(
+          () => ActionItem(
+            animation: introController.tripleAnimation,
+            icon: const Icon(FontAwesomeIcons.thumbsUp),
+            selectIcon: const Icon(FontAwesomeIcons.solidThumbsUp),
+            selectStatus: introController.hasLike.value,
+            semanticsLabel: '点赞',
+            text: NumUtils.numFormat(stat.like),
+            onStartTriple: introController.onStartTriple,
+            onCancelTriple: introController.onCancelTriple,
+          ),
+        ),
+        Obx(
+          () => ActionItem(
+            animation: introController.tripleAnimation,
+            icon: const Icon(FontAwesomeIcons.b),
+            selectIcon: const Icon(FontAwesomeIcons.b),
+            onTap: introController.actionCoinVideo,
+            selectStatus: introController.hasCoin,
+            semanticsLabel: '投币',
+            text: NumUtils.numFormat(stat.coin),
+          ),
+        ),
+        Obx(
+          () => ActionItem(
+            animation: introController.tripleAnimation,
+            icon: const Icon(FontAwesomeIcons.star),
+            selectIcon: const Icon(FontAwesomeIcons.solidStar),
+            onTap: () => introController.showFavBottomSheet(context),
+            onLongPress: () => introController.showFavBottomSheet(
+              context,
+              isLongPress: true,
             ),
+            selectStatus: introController.hasFav.value,
+            semanticsLabel: '收藏',
+            text: NumUtils.numFormat(stat.favorite),
           ),
-          Obx(
-            () => ActionItem(
-              animation: introController.tripleAnimation,
-              icon: const Icon(FontAwesomeIcons.b),
-              selectIcon: const Icon(FontAwesomeIcons.b),
-              onTap: introController.actionCoinVideo,
-              selectStatus: introController.hasCoin,
-              semanticsLabel: '投币',
-              text: NumUtils.numFormat(stat.coin),
-            ),
+        ),
+        ActionItem(
+          icon: const Icon(CustomIcons.download),
+          onTap: () => videoDetailCtr.onDownload(context),
+          text: '缓存',
+          semanticsLabel: '缓存',
+        ),
+        Obx(
+          () => ActionItem(
+            icon: const Icon(FontAwesomeIcons.clock),
+            selectIcon: const Icon(FontAwesomeIcons.solidClock),
+            onTap: () =>
+                introController.handleAction(introController.viewLater),
+            selectStatus: introController.hasLater.value,
+            semanticsLabel: '再看',
+            text: '再看',
           ),
-          Obx(
-            () => ActionItem(
-              animation: introController.tripleAnimation,
-              icon: const Icon(FontAwesomeIcons.star),
-              selectIcon: const Icon(FontAwesomeIcons.solidStar),
-              onTap: () => introController.showFavBottomSheet(context),
-              onLongPress: () => introController.showFavBottomSheet(
-                context,
-                isLongPress: true,
-              ),
-              selectStatus: introController.hasFav.value,
-              semanticsLabel: '收藏',
-              text: NumUtils.numFormat(stat.favorite),
-            ),
-          ),
-          ActionItem(
-            icon: const Icon(CustomIcons.download),
-            onTap: () => videoDetailCtr.onDownload(context),
-            text: '缓存',
-            semanticsLabel: '缓存',
-          ),
-          Obx(
-            () => ActionItem(
-              icon: const Icon(FontAwesomeIcons.clock),
-              selectIcon: const Icon(FontAwesomeIcons.solidClock),
-              onTap: () =>
-                  introController.handleAction(introController.viewLater),
-              selectStatus: introController.hasLater.value,
-              semanticsLabel: '再看',
-              text: '再看',
-            ),
-          ),
-          ActionItem(
-            icon: const Icon(FontAwesomeIcons.shareFromSquare),
-            onTap: () => introController.actionShareVideo(context),
-            selectStatus: false,
-            semanticsLabel: '转发',
-            text: NumUtils.numFormat(stat.share),
-          ),
-        ],
-      ),
+        ),
+        ActionItem(
+          icon: const Icon(FontAwesomeIcons.shareFromSquare),
+          onTap: () => introController.actionShareVideo(context),
+          selectStatus: false,
+          semanticsLabel: '转发',
+          text: NumUtils.numFormat(stat.share),
+        ),
+      ],
     );
   }
 }

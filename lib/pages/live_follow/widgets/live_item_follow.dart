@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/models_new/live/live_follow/item.dart';
+import 'package:PiliPlus/pages/live/widgets/live_card_layout.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +23,7 @@ class LiveCardVFollow extends StatelessWidget {
       cover: liveItem.roomCover,
     );
     return Card(
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => PageUtils.toLiveRoom(liveItem.roomid),
         onLongPress: onLongPress,
@@ -36,7 +38,7 @@ class LiveCardVFollow extends StatelessWidget {
                 AspectRatio(
                   aspectRatio: Style.aspectRatio,
                   child: NetworkImgLayer.adaptive(
-                    src: liveItem.roomCover!,
+                    src: liveItem.roomCover,
                     borderRadius: const .vertical(top: .circular(12)),
                   ),
                 ),
@@ -44,7 +46,12 @@ class LiveCardVFollow extends StatelessWidget {
                   left: 0,
                   right: 0,
                   bottom: 0,
-                  child: videoStat(),
+                  child: LiveCoverInfo(
+                    label: liveItem.areaName,
+                    audience: liveItem.textSmall == null
+                        ? null
+                        : '${liveItem.textSmall}围观',
+                  ),
                 ),
               ],
             ),
@@ -59,64 +66,35 @@ class LiveCardVFollow extends StatelessWidget {
     final theme = Theme.of(context);
     return Expanded(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(5, 8, 5, 4),
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              liveItem.title.toString(),
-              textAlign: TextAlign.start,
-              style: const TextStyle(
-                letterSpacing: 0.3,
+            Flexible(
+              child: Text(
+                liveItem.title ?? '',
+                textAlign: TextAlign.start,
+                style: const TextStyle(
+                  height: 1.35,
+                  fontWeight: FontWeight.w500,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
             ),
             Text(
-              liveItem.uname.toString(),
+              liveItem.uname ?? '',
               textAlign: TextAlign.start,
               style: TextStyle(
                 fontSize: theme.textTheme.labelMedium!.fontSize,
-                color: theme.colorScheme.outline,
+                color: theme.colorScheme.onSurfaceVariant,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget videoStat() {
-    return Container(
-      height: 50,
-      padding: const EdgeInsets.only(top: 26, left: 10, right: 10),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[
-            Colors.transparent,
-            Colors.black54,
-          ],
-          tileMode: TileMode.mirror,
-        ),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            liveItem.areaName.toString(),
-            style: const TextStyle(fontSize: 11, color: Colors.white),
-          ),
-          if (liveItem.textSmall case final textSmall?)
-            Text(
-              '$textSmall围观',
-              style: const TextStyle(fontSize: 11, color: Colors.white),
-            ),
-        ],
       ),
     );
   }
