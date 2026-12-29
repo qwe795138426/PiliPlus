@@ -17,7 +17,7 @@ PLANS = {
         'visual_5681/recommend_flow': 5, 'pages/rcmd/navigation_scroll': 16,
         'visual_5681/discovery': 17, 'visual_5681/library': 5,
     }),
-    'ci/piliplus-android-reading7': ('3aa81b2a9bb5004cb73fbbc7b6a102a54e0fa8cae8089fd83c23573346339191', {
+    'ci/piliplus-android-reading7': ('9577a0586d5892651c0a09fbbb38de093db20d0b348379d52393e4a2a98767fb', {
         'visual_5681/reply_narrow': 7,
     }),
 }

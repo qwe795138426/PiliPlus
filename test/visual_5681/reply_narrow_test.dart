@@ -269,8 +269,7 @@ void main() {
       final scroll = ScrollController();
       addTearDown(scroll.dispose);
       final shell = GlobalKey<MiniScaffoldState>();
-      final semantics = t.ensureSemantics();
-      addTearDown(semantics.dispose);
+      // testWidgets owns and disposes the semantics handle before its leak check.
       t.view
         ..viewPadding = FakeViewPadding(right: safe)
         ..padding = FakeViewPadding(right: safe);
