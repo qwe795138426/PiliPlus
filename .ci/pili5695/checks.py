@@ -12,11 +12,11 @@ import zipfile
 from deps import check, digest
 
 PLANS = {
-    'ci/piliplus-android-tonal99': ('0a6a8d72a578202eac94adb22044b20c1c461c50e88a33a60fab4d3b7a5f6341', {
-        'visual_5681/search_dense': 5, 'visual_5681/search_flow': 17,
+    'ci/piliplus-android-ink116': ('363ae9461f1a2d74d07b0ed4696aa50d3b0ca7720f0c2119956378e83f3ada54', {
+        'visual_5681/search_dense': 5, 'visual_5681/search_flow': 26,
         'visual_5681/recommend_flow': 5, 'pages/rcmd/navigation_scroll': 16,
         'visual_5681/discovery': 23, 'visual_5681/library': 5,
-        'visual_5681/foundation': 11, 'visual_5681/playback': 10,
+        'visual_5681/foundation': 11, 'visual_5681/playback': 18,
         'visual_5681/reply_narrow': 7,
     }),
 }
@@ -98,22 +98,39 @@ def tests(plan):
     COUNTS.parent.mkdir(parents=True, exist_ok=True)
     COUNTS.write_text(json.dumps(counts, indent=2) + '\n')
     check(counts == plan, 'incomplete test set; no build')
-    images = list(COUNTS.parent.glob('*.png'))
-    required = {f'forward-{mode}-{width}{suffix}.png'
-                for mode in ('light', 'dark', 'oled') for width in (320, 680)
-                for suffix in ('', '-saved')}
-    required.add('playback-pressed.png')
-    check(len(images) == 92 and sum(p.name.startswith('reply-narrow-') for p in images) == 7
-          and required <= {p.name for p in images}, 'incomplete tonal captures')
-    for path in images:
-        if path.name in required:
-            with path.open('rb') as stream:
-                header = stream.read(24)
-            size = (680, 320) if '-680' in path.name else (320, 680)
-            check(header[:8] == b'\x89PNG\r\n\x1a\n' and
-                  (int.from_bytes(header[16:20]), int.from_bytes(header[20:24])) == size,
-                  f'wrong viewport: {path.name}')
+    check_captures(COUNTS.parent)
     print('Passed:', sum(counts.values()), counts)
+
+
+def check_captures(folder):
+    modes = ('light', 'dark', 'oled')
+    required = {f'forward-{mode}-{w}{suffix}.png': (w, h)
+                for mode in modes for w, h in ((320, 680), (680, 320))
+                for suffix in ('', '-saved')}
+    for w, scale, original in [(320, 16, 'dark'), (390, 13, 'oled'), (520, 10, 'light')]:
+        for mode in modes:
+            search = f'search-flow-{w}' if mode == original else f'byline-{mode}-{w}-{scale}'
+            required[search + '.png'] = (w, 780)
+            tag = f'playback-ink-{mode}-{w}'
+            idle = tag + '-idle.png'
+            press = 'playback-pressed.png' if (mode, w) == ('oled', 320) else tag + '-pressed.png'
+            required[idle] = required[press] = (w, 680)
+            # The widget test also checks visible ink outside the icon and full release.
+            check((folder / idle).is_file() and (folder / press).is_file()
+                  and (folder / idle).read_bytes() != (folder / press).read_bytes(),
+                  f'missing or identical ink states: {tag}')
+    for tag, w in [('byline-dark-320-10', 320), ('byline-oled-390-10', 390),
+                   ('byline-light-520-16', 520), ('search-150-520', 520)]:
+        required[tag + '.png'] = (w, 780)
+    images = {p.name for p in folder.glob('*.png')}
+    check(len(images) == 118 and sum(p.startswith('reply-narrow-') for p in images) == 7
+          and required.keys() <= images, 'incomplete ink captures')
+    for name, size in required.items():
+        with (folder / name).open('rb') as stream:
+            header = stream.read(24)
+        check(header[:8] == b'\x89PNG\r\n\x1a\n' and
+              (int.from_bytes(header[16:20]), int.from_bytes(header[20:24])) == size,
+              f'wrong viewport: {name}')
 
 
 def version_code():

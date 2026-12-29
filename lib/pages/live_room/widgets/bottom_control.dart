@@ -223,6 +223,7 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
                       ),
                 onTap: () =>
                     plPlayerController.triggerFullScreen(status: !isFullScreen),
+                secondaryActionLabel: isFullScreen ? '退出应用内全屏' : '应用内全屏',
                 onSecondaryTap: () => plPlayerController.triggerFullScreen(
                   status: !isFullScreen,
                   inAppFullScreen: true,

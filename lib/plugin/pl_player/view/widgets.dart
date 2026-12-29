@@ -897,6 +897,7 @@ class VideoBottomControls extends StatelessWidget {
             : const Icon(Icons.fullscreen, size: 24, color: Colors.white),
         onTap: () =>
             plPlayerController.triggerFullScreen(status: !isFullScreen),
+        secondaryActionLabel: isFullScreen ? '退出应用内全屏' : '应用内全屏',
         onSecondaryTap: () => plPlayerController.triggerFullScreen(
           status: !isFullScreen,
           inAppFullScreen: true,

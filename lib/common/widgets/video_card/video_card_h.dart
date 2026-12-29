@@ -121,31 +121,38 @@ class VideoCardH extends StatelessWidget {
 
   Widget _byline(ThemeData theme, String date) {
     final name = videoItem.owner.name ?? '';
-    final label = date.isEmpty || name.isEmpty ? '$name$date' : '$name  ·  $date';
+    final label = date.isEmpty || name.isEmpty
+        ? '$name$date'
+        : '$name  ·  $date';
     final style = theme.textTheme.labelMedium!.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
     if (!insetByList || date.isEmpty || name.isEmpty) {
       return Text(label, maxLines: 1, overflow: .ellipsis, style: style);
     }
-    // Treat the date as a unit. Leave room for the author before showing
-    // it, and always include both fields for accessibility.
+    // Shape the same single line Text will render. A date is all or nothing;
+    // the available width belongs to this grid cell, not the screen.
     return LayoutBuilder(
       builder: (context, constraints) {
-        final em = MediaQuery.textScalerOf(context).scale(style.fontSize!);
-        final showDate = constraints.maxWidth >= (4 + date.length) * em;
-        final author = Text(name, maxLines: 1, overflow: .ellipsis, style: style);
-        return Semantics(
-          label: label,
-          excludeSemantics: true,
-          child: showDate
-              ? Row(
-                  children: [
-                    Flexible(child: author),
-                    Text('  ·  $date', style: style),
-                  ],
-                )
-              : author,
+        final effective = DefaultTextStyle.of(context).style.merge(style);
+        final measuredStyle = effective.copyWith(
+          fontWeight: MediaQuery.boldTextOf(context) ? FontWeight.bold : null,
+          letterSpacing: MediaQuery.maybeLetterSpacingOverrideOf(context),
+          wordSpacing: MediaQuery.maybeWordSpacingOverrideOf(context),
+        );
+        final width = TextPainter.computeWidth(
+          text: TextSpan(text: label, style: measuredStyle),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+          maxLines: 1,
+        );
+        return Text(
+          width <= constraints.maxWidth ? label : name,
+          semanticsLabel: label,
+          maxLines: 1,
+          overflow: .ellipsis,
+          style: style,
         );
       },
     );

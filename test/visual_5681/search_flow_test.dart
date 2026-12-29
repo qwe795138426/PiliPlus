@@ -11,7 +11,6 @@ import 'package:PiliPlus/common/widgets/pendant_avatar.dart';
 import 'package:PiliPlus/common/widgets/video_card/horizontal_layout.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_h.dart';
 import 'package:PiliPlus/common/widgets/video_popup_menu.dart';
-import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/init.dart';
@@ -23,10 +22,12 @@ import 'package:PiliPlus/pages/search_result/view.dart';
 import 'package:PiliPlus/router/video_detail_route.dart';
 import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/utils/accounts/account.dart' show NoAccount;
+import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:dio/dio.dart' as dio;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -143,7 +144,8 @@ class _Local implements dio.HttpClientAdapter {
     if (pendingAnonymousInit &&
         opts.method == 'GET' &&
         opts.extra['account'] is NoAccount &&
-        opts.uri.toString() == '${HttpString.apiBaseUrl}/x/frontend/finger/spi') {
+        opts.uri.toString() ==
+            '${HttpString.apiBaseUrl}/x/frontend/finger/spi') {
       pendingAnonymousInit = false;
       return Future.value(_json({'b_3': 'fixture-3', 'b_4': 'fixture-4'}));
     }
@@ -245,6 +247,27 @@ Rect _cover(WidgetTester t) {
   return t.getRect(find.byWidget(layout.cover).first);
 }
 
+void _expectByline(WidgetTester t, {required bool showDate}) {
+  final first = find.byType(VideoCardH).first;
+  const author = '水岸观察室';
+  final label = '$author  ·  ${DateFormatUtils.dateFormat(visualTimestamp)}';
+  final semantics = find.descendant(
+    of: first,
+    matching: find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == label,
+    ),
+  );
+  expect(semantics, findsOneWidget);
+  final line = find.descendant(of: semantics, matching: find.byType(RichText));
+  final paragraph = t.renderObject<RenderParagraph>(line);
+  expect(paragraph.text.toPlainText(), showDate ? label : author);
+  expect(paragraph.didExceedMaxLines, isFalse);
+  expect(
+    t.getRect(line).right,
+    lessThanOrEqualTo(t.getRect(first).right + .01),
+  );
+}
+
 void main() {
   registerVisualFixtures();
   for (final (w, k, mode, oled) in [
@@ -261,24 +284,7 @@ void main() {
       await _frames(t);
       expect(find.byType(VideoCardH), findsWidgets);
       final after = _cover(t);
-      final date = DateFormatUtils.dateFormat(visualTimestamp);
-      final first = find.byType(VideoCardH).first;
-      final label = '水岸观察室  ·  $date';
-      expect(
-        find.descendant(
-          of: first,
-          matching: find.byWidgetPredicate(
-            (widget) => widget is Semantics && widget.properties.label == label,
-          ),
-        ),
-        findsOneWidget,
-      );
-      if (w == 320 || w == 520) {
-        expect(
-          find.descendant(of: first, matching: find.text('  ·  $date')),
-          w == 320 ? findsNothing : findsOneWidget,
-        );
-      }
+      _expectByline(t, showDate: w != 320);
       await saveVisual(t, 'search-flow-${w.toInt()}');
       debugPrint('width=$w loading=$before loaded=$after');
       expect(after.left, closeTo(Style.pageInset(w), .01));
@@ -312,6 +318,33 @@ void main() {
       expect(button.hitTestable(), findsOneWidget);
       expect(stub.calls.length, 1);
       expect(find.byType(VideoCardH), findsWidgets);
+    });
+  }
+  // Complete the 3x3 matrix above, then change scale at fixed widths.
+  for (final (width, scale, theme, showDate) in [
+    (320, 1.6, 'light', false),
+    (320, 1.6, 'oled', false),
+    (390, 1.3, 'light', true),
+    (390, 1.3, 'dark', true),
+    (520, 1.0, 'dark', true),
+    (520, 1.0, 'oled', true),
+    (320, 1.0, 'dark', true),
+    (390, 1.0, 'oled', true),
+    (520, 1.6, 'light', true),
+  ]) {
+    final tag = 'byline-$theme-$width-${(scale * 10).round()}';
+    testWidgets('$tag: complete date or author only', (t) async {
+      final stub = await _open(
+        t,
+        width.toDouble(),
+        scale,
+        theme == 'light' ? Brightness.light : Brightness.dark,
+        theme == 'oled',
+      );
+      stub.calls.single.send('current');
+      await _frames(t);
+      _expectByline(t, showDate: showDate);
+      await saveVisual(t, tag);
     });
   }
   _refreshCases();
@@ -520,6 +553,8 @@ void denseGridCases() {
       // Four columns: keep the last row beyond the initial 250 dp cache.
       fixture.calls.single.send('dense', videoCount: columns == 4 ? 40 : 30);
       await _frames(t);
+      // Same width and scale as the single-column control, less local space.
+      if (w == 520) _expectByline(t, showDate: false);
       await saveVisual(t, 'search-150-${w.toInt()}');
       expect(_cover(t), loading);
       final cell = t.getRect(find.byType(VideoCardH).first);

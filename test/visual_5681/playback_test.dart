@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/http/init.dart';
@@ -30,7 +31,10 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:fixnum/fixnum.dart';
 import 'package:dio/dio.dart' as dio;
-import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryMouseButton;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kSecondaryMouseButton;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
@@ -475,6 +479,44 @@ Future<(_Controls, _Video, _Intro)> _fixtures() async {
   return (controls, video, intro);
 }
 
+// Read the actual local Material (not a model of its colors). These frames
+// use one device pixel per dp and the 44dp target is the entire boundary.
+Future<Uint8List> _inkFrame(WidgetTester t, Finder boundary) async {
+  final box = t.renderObject<RenderRepaintBoundary>(boundary);
+  expect(box.size, const Size.square(44));
+  final pixels = await t.runAsync(() async {
+    final image = await box.toImage();
+    try {
+      final bytes = (await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
+      return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+    } finally {
+      image.dispose();
+    }
+  });
+  return pixels!;
+}
+
+void _expectVisibleInk(Uint8List idle, Uint8List pressed) {
+  // Exclude the entire 24dp icon. Require a visible state layer, not just
+  // changed antialiasing at the edge of a glyph or the presence of InkWell.
+  var changed = 0;
+  for (var y = 0; y < 44; y++) {
+    for (var x = 0; x < 44; x++) {
+      if (x >= 10 && x < 34 && y >= 10 && y < 34) continue;
+      final offset = (44 * y + x) * 4;
+      for (var c = offset; c < offset + 3; c++) {
+        if ((idle[c] - pressed[c]).abs() >= 12) {
+          changed++;
+          break;
+        }
+      }
+    }
+  }
+  expect(changed, greaterThan((44 * 44 - 24 * 24) ~/ 4));
+}
+
 void main() {
   registerVisualFixtures();
   final http = _LocalHttp();
@@ -555,50 +597,105 @@ void main() {
     });
   }
 
-  testWidgets('player ink keeps edge tap, hold and secondary tap distinct', (t) async {
-    final calls = <String>[];
-    await pumpVisual(
-      t,
-      size: const Size(320, 680),
-      brightness: Brightness.dark,
-      pureBlack: true,
-      textScale: 1.6,
-      home: Scaffold(
-        body: Center(
-          child: ComBtn(
-            width: 32,
-            height: 32,
-            tooltip: '播放',
-            icon: const Icon(Icons.play_arrow),
-            onTap: () => calls.add('tap'),
-            onLongPress: () => calls.add('hold'),
-            onSecondaryTap: () => calls.add('secondary'),
+  for (final (width, scale) in [(320, 1.6), (390, 1.3), (520, 1.0)]) {
+    for (final mode in ['light', 'dark', 'oled']) {
+      final tag = 'playback-ink-$mode-$width';
+      testWidgets('$tag: visible press and distinct accessible actions', (
+        t,
+      ) async {
+        final calls = <String>[];
+        const capture = ValueKey('local-ink');
+        const secondary = CustomSemanticsAction(label: '应用内全屏');
+        await pumpVisual(
+          t,
+          size: Size(width.toDouble(), 680),
+          brightness: mode == 'light' ? Brightness.light : Brightness.dark,
+          pureBlack: mode == 'oled',
+          textScale: scale,
+          home: Scaffold(
+            backgroundColor: mode == 'oled'
+                ? Colors.black
+                : const Color(0xff101416),
+            body: Center(
+              child: RepaintBoundary(
+                key: capture,
+                child: ComBtn(
+                  width: 32,
+                  height: 32,
+                  tooltip: '播放',
+                  icon: const Icon(
+                    Icons.play_arrow,
+                    color: Colors.white,
+                    size: 24,
+                  ),
+                  onTap: () => calls.add('tap'),
+                  onLongPress: () => calls.add('hold'),
+                  secondaryActionLabel: secondary.label,
+                  onSecondaryTap: () => calls.add('secondary'),
+                ),
+              ),
+            ),
           ),
-        ),
-      ),
-    );
-    final button = find.byType(ComBtn);
-    final box = t.getRect(button);
-    expect(box.size, const Size.square(44));
-    expect(find.byTooltip('播放'), findsOneWidget);
-    expect(find.descendant(of: button, matching: find.byType(InkWell)), findsOneWidget);
-    final press = await t.startGesture(box.topLeft + const Offset(5, 5));
-    await saveVisual(t, 'playback-pressed');
-    expect(calls, isEmpty);
-    await press.up();
-    await t.pumpAndSettle();
-    await t.longPress(button);
-    await t.pumpAndSettle();
-    final mouse = await t.startGesture(
-      box.center,
-      kind: PointerDeviceKind.mouse,
-      buttons: kSecondaryMouseButton,
-    );
-    await mouse.up();
-    await t.pumpAndSettle();
-    expect(calls, ['tap', 'hold', 'secondary']);
-    expectVisualLayout(t);
-  });
+        );
+        final button = find.byType(ComBtn);
+        final box = t.getRect(button);
+        expect(box.size, const Size.square(44));
+        expect(find.byTooltip('播放'), findsOneWidget);
+        expect(
+          find.descendant(of: button, matching: find.byType(InkWell)),
+          findsOneWidget,
+        );
+        final node = find.semantics.byLabel('播放');
+        expect(
+          node.evaluate().single,
+          containsSemantics(
+            isButton: true,
+            isEnabled: true,
+            hasTapAction: true,
+            hasLongPressAction: true,
+            customActions: const [secondary],
+          ),
+        );
+
+        final frame = find.byKey(capture);
+        await saveVisual(t, '$tag-idle');
+        final idle = await _inkFrame(t, frame);
+        final press = await t.startGesture(box.topLeft + const Offset(5, 5));
+        // Cross the tap deadline and start the ticker *before* saveVisual's
+        // 250ms frame. The pointer is still down and below the hold deadline.
+        await t.pump(const Duration(milliseconds: 120));
+        await saveVisual(
+          t,
+          mode == 'oled' && width == 320 ? 'playback-pressed' : '$tag-pressed',
+        );
+        _expectVisibleInk(idle, await _inkFrame(t, frame));
+        expect(calls, isEmpty);
+        await press.up();
+        await t.pumpAndSettle();
+        expect(await _inkFrame(t, frame), orderedEquals(idle));
+
+        await t.longPress(button);
+        await t.pumpAndSettle();
+        final mouse = await t.startGesture(
+          box.center,
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await mouse.up();
+        await t.pumpAndSettle();
+        expect(calls, ['tap', 'hold', 'secondary']);
+        calls.clear();
+        t.semantics.tap(node);
+        await t.pumpAndSettle();
+        t.semantics.longPress(node);
+        await t.pumpAndSettle();
+        t.semantics.customAction(node, secondary);
+        await t.pumpAndSettle();
+        expect(calls, ['tap', 'hold', 'secondary']);
+        expectVisualLayout(t);
+      });
+    }
+  }
 
   testWidgets('production controls seek, play, speed, episodes and return', (
     tester,
