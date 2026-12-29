@@ -481,6 +481,16 @@ Future<(_Controls, _Video, _Intro)> _fixtures() async {
 
 // Read the actual local Material (not a model of its colors). These frames
 // use one device pixel per dp and the 44dp target is the entire boundary.
+// ComBtn exposes its label via Semantics, not RawTooltip.semanticsTooltip.
+// Flutter's byTooltip only recognizes the SDK Material Tooltip in that case.
+Finder _controlTooltip(String label) => find.byWidgetPredicate(
+  (widget) =>
+      widget is Tooltip &&
+      widget.message == label &&
+      widget.excludeFromSemantics == true,
+  description: 'material_ui control tooltip "$label"',
+);
+
 Future<Uint8List> _inkFrame(WidgetTester t, Finder boundary) async {
   final box = t.renderObject<RenderRepaintBoundary>(boundary);
   expect(box.size, const Size.square(44));
@@ -640,7 +650,7 @@ void main() {
         final button = find.byType(ComBtn);
         final box = t.getRect(button);
         expect(box.size, const Size.square(44));
-        expect(find.byTooltip('播放'), findsOneWidget);
+        expect(_controlTooltip('播放'), findsOneWidget);
         expect(
           find.descendant(of: button, matching: find.byType(InkWell)),
           findsOneWidget,
@@ -718,9 +728,9 @@ void main() {
           .duration,
       Duration.zero,
     );
-    await tester.tap(find.byTooltip('下一集'));
+    await tester.tap(_controlTooltip('下一集'));
     expect(intro.calls, contains('next'));
-    await tester.tap(find.byTooltip('选集'));
+    await tester.tap(_controlTooltip('选集'));
     expect(controls.calls, contains('episodes'));
     await tester.tap(find.byTooltip('倍速'));
     await tester.pumpAndSettle();
@@ -944,14 +954,14 @@ void main() {
       await tester.tap(find.byTooltip('表情'));
       await tester.tap(find.byTooltip('点赞'));
       expect((sent, emotes, likes), (1, 1, 1));
-      await tester.tap(find.byTooltip('刷新'));
+      await tester.tap(_controlTooltip('刷新'));
       expect(controls.calls, contains('refresh'));
       await tester.tap(find.byTooltip('画质'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(LiveQuality.fromCode(150).desc));
       await tester.pumpAndSettle();
       expect(room.currentQn.value, LiveQuality.fromCode(150));
-      await tester.tap(find.byTooltip('关闭弹幕'));
+      await tester.tap(_controlTooltip('关闭弹幕'));
       await tester.pump();
       expect(controls.enableShowLiveDanmaku.value, isFalse);
       expectVisualLayout(tester);

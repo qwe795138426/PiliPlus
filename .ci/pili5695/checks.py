@@ -12,7 +12,7 @@ import zipfile
 from deps import check, digest
 
 PLANS = {
-    'ci/piliplus-android-ink116': ('363ae9461f1a2d74d07b0ed4696aa50d3b0ca7720f0c2119956378e83f3ada54', {
+    'ci/piliplus-android-ink-finder116': ('59488e98069fedfbe9a932cf7f164c81b5199c6bd3b8825fe7993f9b8dd6792b', {
         'visual_5681/search_dense': 5, 'visual_5681/search_flow': 26,
         'visual_5681/recommend_flow': 5, 'pages/rcmd/navigation_scroll': 16,
         'visual_5681/discovery': 23, 'visual_5681/library': 5,
