@@ -35,6 +35,24 @@ class VideoCardV extends StatefulWidget {
     this.navigationToken,
   });
 
+  static const contentPadding = EdgeInsets.fromLTRB(6, 6, 6, 0);
+  static const _titleHeight = 18 / 14;
+  static const _menuSize = 44.0;
+  static const _metadataPadding = EdgeInsets.only(top: 2, bottom: 7);
+  static const _metadataGap = 1.0;
+
+  // Size each line separately: accessibility scaling can be nonlinear.
+  static double contentExtent(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final title = (scaler.scale(14) * _titleHeight).ceilToDouble();
+    final owner = (scaler.scale(12) * 16 / 12).ceilToDouble();
+    final metadata =
+        owner + scaler.scale(18) + _metadataPadding.vertical + _metadataGap;
+    return contentPadding.vertical +
+        2 * title +
+        (metadata < _menuSize ? _menuSize : metadata);
+  }
+
   static final shortFormat = DateFormat('M-d');
   static final longFormat = DateFormat('yy-M-d');
 
@@ -136,6 +154,7 @@ class _VideoCardVState extends State<VideoCardV> {
       clipBehavior: Clip.none,
       children: [
         Card(
+          color: ColorScheme.of(context).surfaceContainerLow,
           clipBehavior: Clip.antiAlias,
           child: CardInkWell(
             onTap: () => onPushDetail(context),
@@ -170,9 +189,9 @@ class _VideoCardVState extends State<VideoCardV> {
         if (videoItem.goto == 'av')
           Positioned(
             right: 0,
-            bottom: Style.compactSpace,
-            width: 44,
-            height: 44,
+            bottom: 0,
+            width: VideoCardV._menuSize,
+            height: VideoCardV._menuSize,
             child: VideoPopupMenu(
               iconSize: 18,
               videoItem: videoItem,
@@ -308,31 +327,41 @@ class _VideoCardVState extends State<VideoCardV> {
     final theme = Theme.of(context);
     return Expanded(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
+        padding: VideoCardV.contentPadding,
         child: Column(
           crossAxisAlignment: .start,
           children: [
             Expanded(
-              child: Text(
-                videoItem.title,
-                maxLines: 2,
-                overflow: .ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  height: 1.4,
-                  fontWeight: FontWeight.w500,
-                  color: theme.colorScheme.onSurface,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  videoItem.title,
+                  maxLines: 2,
+                  overflow: .ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    height: VideoCardV._titleHeight,
+                    fontWeight: FontWeight.w500,
+                    color: theme.colorScheme.onSurface,
+                  ),
                 ),
               ),
             ),
             Padding(
-              padding: EdgeInsets.only(right: videoItem.goto == 'av' ? 38 : 0),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 44),
+              padding: EdgeInsets.only(
+                right: videoItem.goto == 'av'
+                    ? VideoCardV._menuSize - VideoCardV.contentPadding.right
+                    : 0,
+              ),
+              child: Container(
+                constraints: const BoxConstraints(
+                  minHeight: VideoCardV._menuSize,
+                ),
+                padding: VideoCardV._metadataPadding,
                 child: Column(
                   mainAxisSize: .min,
                   mainAxisAlignment: .center,
                   crossAxisAlignment: .start,
-                  spacing: 2,
+                  spacing: VideoCardV._metadataGap,
                   children: [
                     Text(
                       videoItem.owner.name.toString(),

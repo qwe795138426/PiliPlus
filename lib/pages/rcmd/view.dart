@@ -29,7 +29,7 @@ class RcmdPage extends StatefulWidget {
     childAspectRatio: Style.aspectRatio,
     // The cover keeps its preferred ratio; this reserve belongs to the title,
     // stats and owner rows and grows only when the user enlarges text.
-    mainAxisExtent: Grid.scaledExtent(context, base: 96, textHeight: 80),
+    mainAxisExtent: VideoCardV.contentExtent(context),
   );
 
   @override
@@ -161,12 +161,13 @@ class _RcmdPageState extends State<RcmdPage>
 
   Widget get _buildSkeleton => SliverGrid(
     gridDelegate: gridDelegate,
-    delegate: const SliverSingleChildDelegate(
+    delegate: SliverSingleChildDelegate(
       count: 10,
       child: Card(
+        color: ColorScheme.of(context).surfaceContainerLow,
         clipBehavior: Clip.antiAlias,
-        child: VideoCardVSkeleton(
-          contentPadding: EdgeInsets.fromLTRB(6, 8, 6, 4),
+        child: const VideoCardVSkeleton(
+          contentPadding: VideoCardV.contentPadding,
         ),
       ),
     ),

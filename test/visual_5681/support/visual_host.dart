@@ -164,6 +164,7 @@ Future<void> pumpVisual(
   double textScale = 1,
   bool reducedMotion = false,
   Color? seed,
+  bool isDynamic = false,
   List<GetPage>? getPages,
   List<NavigatorObserver> observers = const [],
   TransitionBuilder? builder,
@@ -189,7 +190,7 @@ Future<void> pumpVisual(
   ThemeData make(Brightness brightness) => ThemeUtils.getThemeData(
     colorScheme: color.asColorSchemeSeed(.material, brightness),
     isDark: brightness == .dark,
-    isDynamic: false,
+    isDynamic: isDynamic,
   );
   ThemeUtils.lightTheme = make(.light);
   ThemeUtils.darkTheme = make(.dark);

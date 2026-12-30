@@ -12,14 +12,14 @@ import zipfile
 
 from deps import check, digest
 
-REF = 'refs/heads/ci/piliplus-android-stable196'
-PARENT = 'd2520b63fdb5ae90ac34690f6405a44e3b4b5ab5'
-EXPECTED = 'a0708e5a3d86d8f999d9c88a16639b398f224bc72fede453cb14d50cb95e767b'
-# Viewport manifest from the 100 decoded 5712 captures plus 9 idle/pressed pairs.
-VIEWPORTS = '173d4a2b30c840ee6e556cf3a3b5d01273269a3dd030d8529946b2dcd33db8db'
+REF = 'refs/heads/ci/piliplus-android-home5715'
+PARENT = '775afebb749dd8c64d9313bfe2d29c62908dfea2'
+EXPECTED = '247196ebc13b4515061759c4d209332efb469725c53f6627da88c1fa55b3e1e7'
+# 108 non-recommendation viewports from run 52620198721 + 14 from 13ff3272.
+VIEWPORTS = '6e70f0772a1478b528e503d5dd402c4aa6cf38404a2510b8fa6f8d36c1ce74c7'
 VISUAL = {
     'visual_5681/search_dense': 5, 'visual_5681/search_flow': 27,
-    'visual_5681/recommend_flow': 5, 'pages/rcmd/navigation_scroll': 16,
+    'visual_5681/recommend_flow': 7, 'pages/rcmd/navigation_scroll': 16,
     'visual_5681/discovery': 23, 'visual_5681/library': 5,
     'visual_5681/foundation': 11, 'visual_5681/playback': 18,
     'visual_5681/reply_narrow': 7,
@@ -146,7 +146,7 @@ def tests():
     check(counts == PLAN, 'incomplete test set; no build')
     check_captures(COUNTS.parent)
     results_path().write_text(json.dumps({'passed': counts, 'probes': sorted(PROBES)}))
-    print('Passed:', sum(counts.values()), 'Flutter tests, 118 captures')
+    print('Passed:', sum(counts.values()), 'Flutter tests, 122 captures')
 
 
 def analysis():
@@ -206,14 +206,14 @@ def check_captures(folder):
         if image.name in required:
             check(required[image.name] == size, 'wrong viewport')
         manifest.append(f'{image.name} {size[0]}x{size[1]}\n')
-    check(len(images) == 118 and digest(''.join(manifest).encode()) == VIEWPORTS,
+    check(len(images) == 122 and digest(''.join(manifest).encode()) == VIEWPORTS,
           'unexpected capture names or sizes')
 
 
 def version_code():
     check(output('git', 'rev-parse', '--is-shallow-repository') == 'false', 'full history required')
     code = int(output('git', 'rev-list', '--count', 'HEAD'))
-    check(code == 5714 and output('git', 'show', '-s', '--format=%P', 'HEAD') == PARENT,
+    check(code == 5715 and output('git', 'show', '-s', '--format=%P', 'HEAD') == PARENT,
           'unexpected version or parent')
     return code
 

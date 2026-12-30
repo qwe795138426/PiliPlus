@@ -38,7 +38,9 @@ class _Feed extends RcmdController {
           'cid': 101 + i,
           'goto': 'av',
           'pic': visualImage(i),
-          'title': i.isEven
+          'title': i == 1
+              ? '水岸日常'
+              : i.isEven
               ? '沿着城市的水岸，发现日常里的另一种风景'
               : '把一段普通的路，走成值得收藏的城市观察记录 $i',
           'duration': i == 3 ? 36655 : 488 + i * 31,
@@ -60,6 +62,8 @@ void main() {
     (320.0, 1.6, Brightness.dark, false, 240.0),
     (390.0, 1.3, Brightness.dark, true, 240.0),
     (333.0, 1.0, Brightness.light, false, 150.0),
+    (740.0, 1.0, Brightness.dark, false, 240.0),
+    (412.0, 2.0, Brightness.light, false, 240.0),
     (1024.0, 1.0, Brightness.light, false, 240.0),
   ]) {
     testWidgets('recommendation surface and detail return $w', (t) async {
@@ -69,7 +73,9 @@ void main() {
       await pumpVisual(
         t,
         home: const Scaffold(body: RcmdPage()),
-        size: Size(w, 820),
+        size: Size(w, w == 740 ? 360 : 820),
+        seed: w == 740 || w == 412 ? const Color(0xff00897b) : null,
+        isDynamic: w == 740 || w == 412,
         brightness: mode,
         pureBlack: oled,
         textScale: k,
@@ -100,8 +106,11 @@ void main() {
       final box = t.getRect(card);
       final theme = CardTheme.of(t.element(card));
       final colors = ColorScheme.of(t.element(card));
-      expect(theme.color, colors.surfaceContainer);
-      expect(theme.color, isNot(colors.surface));
+      final surface = t.widget<Card>(
+        find.descendant(of: card, matching: find.byType(Card)),
+      );
+      expect(surface.color, colors.surfaceContainerLow);
+      expect(surface.color, isNot(colors.surface));
       expect(theme.elevation, 0);
       final shape = theme.shape! as RoundedRectangleBorder;
       expect(shape.borderRadius, BorderRadius.circular(12));
@@ -120,6 +129,24 @@ void main() {
       expect(menu.size, const Size.square(44));
       expect(title.left, closeTo(box.left + 6, .01));
       expect(title.bottom, lessThanOrEqualTo(menu.top + .01));
+      final short = t.getRect(find.text('水岸日常'));
+      final owner = t.getRect(find.text('水岸观察室').first);
+      final nextOwner = t.getRect(find.text('沿途记录').first);
+      expect(title.height, closeTo(2 * short.height, .01));
+      expect(short.center.dy, closeTo(title.center.dy, .01));
+      expect(nextOwner.top, closeTo(owner.top, .01));
+      expect(owner.top, greaterThanOrEqualTo(title.bottom - .01));
+      expect(owner.right, lessThanOrEqualTo(menu.left + .01));
+      expect(
+        t.widget<Text>(find.text('水岸观察室').first).semanticsLabel,
+        'UP：水岸观察室',
+      );
+      if (k == 1) {
+        expect(box.bottom - cover.bottom, closeTo(86, .01));
+        expect(nextOwner.top - short.bottom, lessThanOrEqualTo(12));
+      }
+      expect(find.text('已关注'), findsOneWidget);
+      expect(find.text('编辑精选'), findsOneWidget);
       expect(find.text('08:08'), findsOneWidget);
       expect(find.text('水岸观察室'), findsWidgets);
       expect(feed.requests, 1);
