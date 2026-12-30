@@ -435,6 +435,7 @@ class _PlaybackState extends State<_Playback>
           ),
           if (widget.details) ...[
             UgcIntroPanel(
+              expandable: true,
               heroTag: 'visual-playback',
               isPortrait: true,
               showAiBottomSheet: () {},

@@ -31,7 +31,7 @@ enum _ReplyType {
   divider,
 }
 
-const _kPadWidth = 360.0;
+// const _kPadWidth = 360.0;
 
 const _kLeftPadding = 12.0;
 const _kTopPadding = 14.0;
@@ -127,7 +127,7 @@ class _RenderReplyLayout extends RenderBox
   });
 
   bool _pad;
-  bool get pad => _pad;
+  bool get needsPad => _pad;
   set pad(bool value) {
     if (_pad == value) return;
     _pad = value;
@@ -151,7 +151,7 @@ class _RenderReplyLayout extends RenderBox
     setOffset(header, const Offset(_kLeftPadding, _kTopPadding));
     dy += header.size.height + _kHeaderBottomSpacing;
 
-    final needsPad = pad && maxWidth > _kPadWidth;
+    // final needsPad = pad && maxWidth > _kPadWidth;
     final double contentWidth, contentDx;
     if (needsPad) {
       contentWidth = childWidth - _kContentPaddingH;

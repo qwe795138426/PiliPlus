@@ -26,13 +26,31 @@ class LiveLikeBatch {
   int _generation = 0;
   Timer? _timer;
 
-  void down(int room) {
+  int down(int room) {
     if (_room != room) reset();
     _room = room;
     _generation++;
     _timer?.cancel();
     _timer = null;
     count.value++;
+    return _generation;
+  }
+
+  void finishPress(
+    int press,
+    void Function(int room, int clicks, bool Function() current) send, {
+    required int clicks,
+  }) {
+    if (press != _generation || count.value == 0) return;
+    // Replace the provisional tap. A cancelled hold must not send a like.
+    count.value += clicks - 1;
+    if (clicks > 1) {
+      final total = count.value;
+      count.value = 0;
+      send(_room!, total, () => press == _generation);
+    } else {
+      up(send);
+    }
   }
 
   void up(void Function(int room, int clicks, bool Function() current) send) {

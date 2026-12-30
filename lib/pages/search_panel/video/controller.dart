@@ -152,10 +152,11 @@ class SearchVideoController
               ),
               textAlign: TextAlign.center,
               onTap: (text) {
+                final firstDate = DateTime(2009, 6, 26);
                 showDatePicker(
                   context: context,
                   initialDate: isFirst ? pubBeginDate : pubEndDate,
-                  firstDate: isFirst ? DateTime(2009, 6, 26) : pubBeginDate,
+                  firstDate: firstDate,
                   lastDate: isFirst ? pubEndDate : DateTime.now(),
                 ).then((selectedDate) {
                   if (selectedDate != null) {
@@ -165,6 +166,11 @@ class SearchVideoController
                     } else {
                       customPubEndDate = true;
                       pubEndDate = selectedDate;
+                      if (!customPubBeginDate ||
+                          pubEndDate.isBefore(pubBeginDate)) {
+                        customPubBeginDate = false;
+                        pubBeginDate = firstDate;
+                      }
                     }
                     pubTimeType = null;
                     SmartDialog.dismiss();

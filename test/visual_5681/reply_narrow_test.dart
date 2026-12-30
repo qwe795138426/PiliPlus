@@ -302,7 +302,6 @@ void main() {
                       return VideoLayout(
                         layoutType: layout.layoutType,
                         padding: layout.padding,
-                        isVertical: false,
                         isPortrait: false,
                         isFullScreen: false,
                         appBar: const SizedBox.shrink(),

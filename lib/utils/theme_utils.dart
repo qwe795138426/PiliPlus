@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/font_utils.dart';
@@ -7,6 +9,24 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoThemeData;
 import 'package:flutter/foundation.dart' show PlatformDispatcher;
 import 'package:material_ui/material_ui.dart';
+
+class ThemeExt extends ThemeExtension<ThemeExt> {
+  final FontWeight bold;
+
+  const ThemeExt({this.bold = .bold});
+
+  @override
+  ThemeExt copyWith({FontWeight? bold}) {
+    return ThemeExt(bold: bold ?? this.bold);
+  }
+
+  @override
+  ThemeExt lerp(ThemeExtension<ThemeExt>? other, double t) {
+    if (other is! ThemeExt) return this;
+
+    return ThemeExt(bold: bold);
+  }
+}
 
 abstract final class ThemeUtils {
   static late ThemeData lightTheme;
@@ -66,7 +86,25 @@ abstract final class ThemeUtils {
     bool isDark = false,
   }) {
     final weight = Pref.appFontWeight;
-    final family = FontUtils.fontFamily;
+    final customFont = FontUtils.fontFamily;
+    // TODO: remove in next flutter stable
+    // https://github.com/flutter/flutter/issues/196630
+    // On iOS, leaving fontFamily null resolves Material 3's 'CupertinoSystemText',
+    // which CoreText does not recognize and falls back through Helvetica per CJK
+    // character (~138x slower TextPainter.layout() on iOS 27.2.1, causing 80-220ms
+    // flushLayout() stalls during scrolling). Defaulting to 'PingFang SC' with
+    // native CJK fallbacks avoids CoreText fallback while preserving iOS typography.
+    final family = customFont ?? (Platform.isIOS ? 'PingFang SC' : null);
+    final fontFamilyFallback = Platform.isIOS
+        ? (customFont != null
+              ? const [
+                  'PingFang SC',
+                  'PingFang TC',
+                  'PingFang HK',
+                  '.AppleSystemUIFont',
+                ]
+              : const ['PingFang TC', 'PingFang HK', '.AppleSystemUIFont'])
+        : null;
     // An explicitly chosen Regular is as much a preference as Bold or Light.
     final text = _readingScale(
       family,
@@ -100,6 +138,10 @@ abstract final class ThemeUtils {
       useMaterial3: true,
       colorScheme: c,
       fontFamily: family,
+      fontFamilyFallback: fontFamilyFallback,
+      extensions: [
+        weight == .normal ? const ThemeExt() : ThemeExt(bold: weight),
+      ],
       textTheme: text,
       primaryTextTheme: text,
       appBarTheme: AppBarThemeData(

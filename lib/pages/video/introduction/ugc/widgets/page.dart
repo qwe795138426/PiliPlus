@@ -84,7 +84,7 @@ class _PagePanelState extends State<PagePanel> {
   }
 
   void _jumpToCurrent([_, bool anim = false]) {
-    if (!widget.showList) return;
+    if (!widget.showList || !_scrollController.hasClients) return;
     final position = _scrollController.position;
     final scrollOffset = calcPageItemOffset(
       index: _index,

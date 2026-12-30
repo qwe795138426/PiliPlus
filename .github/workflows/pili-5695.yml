@@ -2,7 +2,7 @@ name: PiliPlus integrated unsigned ARM64 checks
 run-name: ${{ github.ref_name }} · ${{ github.sha }}
 on:
   push:
-    branches: [ci/piliplus-android-home5715]
+    branches: [ci/piliplus-android-upstream5792]
 permissions:
   contents: read
 concurrency:
@@ -13,7 +13,7 @@ jobs:
     if: >-
       github.repository == 'qwe795138426/PiliPlus' && github.repository_id == '1491139921' &&
       github.actor_id == '40311028' && github.event.sender.id == 40311028 &&
-      github.ref == 'refs/heads/ci/piliplus-android-home5715' && github.event.created &&
+      github.ref == 'refs/heads/ci/piliplus-android-upstream5792' && github.event.created &&
       !github.event.deleted && !github.event.forced && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 85
@@ -65,7 +65,7 @@ jobs:
       - name: Candidate (no keys, no release)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: unsigned-home5715-${{ github.sha }}-${{ github.run_attempt }}
+          name: unsigned-upstream5792-${{ github.sha }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/delivery/PiliPlus-${{ steps.arm.outputs.code }}-arm64-v8a-unsigned.apk
             ${{ runner.temp }}/delivery/receipt.json

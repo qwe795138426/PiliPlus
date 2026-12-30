@@ -62,6 +62,33 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a completed hold replaces one tap; cancelled and stale holds do not send',
+    (tester) async {
+      final batch = LiveLikeBatch();
+      final sends = <(int, int)>[];
+      void send(int room, int clicks, bool Function() current) {
+        if (current()) sends.add((room, clicks));
+      }
+
+      final old = batch.down(4);
+      batch.reset();
+      final current = batch.down(5);
+      batch.finishPress(old, send, clicks: 30);
+      expect(batch.count.value, 1);
+      batch.finishPress(current, send, clicks: 30);
+      expect(sends, [(5, 30)]);
+      expect(batch.count.value, 0);
+      batch.finishPress(batch.down(5), send, clicks: 0);
+      await tester.pump(const Duration(seconds: 1));
+      expect(sends, [(5, 30)]);
+      batch.finishPress(batch.down(5), send, clicks: 1);
+      batch.finishPress(batch.down(5), send, clicks: 0);
+      await tester.pump(const Duration(seconds: 1));
+      expect(sends, [(5, 30), (5, 1)]);
+    },
+  );
+
   testWidgets('background cancels likes; new room starts a fresh batch', (
     tester,
   ) async {

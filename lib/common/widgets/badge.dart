@@ -46,7 +46,8 @@ class PBadge extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final colorScheme = ColorScheme.of(context);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     final Color bgColor;
     final Color color;
@@ -105,13 +106,13 @@ class PBadge extends StatelessWidget {
           height: 1,
           fontSize: fontSize,
           color: color,
-          fontWeight: isBold ? FontWeight.bold : null,
+          fontWeight: isBold ? theme.bold : null,
         ),
         strutStyle: StrutStyle(
           leading: 0,
           height: 1,
           fontSize: fontSize,
-          fontWeight: isBold ? FontWeight.bold : null,
+          fontWeight: isBold ? theme.bold : null,
         ),
       ),
     );

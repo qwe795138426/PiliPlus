@@ -12,9 +12,10 @@ import zipfile
 
 from deps import check, digest
 
-REF = 'refs/heads/ci/piliplus-android-home5715'
-PARENT = '775afebb749dd8c64d9313bfe2d29c62908dfea2'
-EXPECTED = '247196ebc13b4515061759c4d209332efb469725c53f6627da88c1fa55b3e1e7'
+REF = 'refs/heads/ci/piliplus-android-upstream5792'
+PARENT = 'e01d5a8722f8e04f14ea8d089751a17da176df57'
+UPSTREAM = '948adfe5bddb566b1e4c3edebd8ae926882aa534'
+EXPECTED = 'b4139f4b2b8ad88cfb1865e1bd634416b1764e817c0b9a833cd816a6092b3fe1'
 # 108 non-recommendation viewports from run 52620198721 + 14 from 13ff3272.
 VIEWPORTS = '6e70f0772a1478b528e503d5dd402c4aa6cf38404a2510b8fa6f8d36c1ce74c7'
 VISUAL = {
@@ -32,6 +33,18 @@ BEHAVIOR = {
     'utils/download_resume': 16,
     'utils/download_representation': 13,
     'utils/download_safety': 24,
+    'common/widgets/gesture/desktop_header': 1,
+    'common/widgets/gesture/two_finger_double_tap_gesture_recognizer': 12,
+    'common/widgets/tabbar': 1,
+    'pages/player/player_bar': 1,
+    'pages/live_room/interaction_session': 4,
+    'tcp/package_header_guard': 6,
+    'utils/font_weight': 1,
+    'utils/history_item': 1,
+    'utils/image_thumbnail': 1,
+    'utils/player_initialization': 1,
+    'utils/reply_cast': 1,
+    'utils/wbi_key_cache': 1,
 }
 PROBES = {
     'encoding-cancel', 'stream-early-release', 'stream-paused', 'h2-early-hints',
@@ -213,7 +226,7 @@ def check_captures(folder):
 def version_code():
     check(output('git', 'rev-parse', '--is-shallow-repository') == 'false', 'full history required')
     code = int(output('git', 'rev-list', '--count', 'HEAD'))
-    check(code == 5715 and output('git', 'show', '-s', '--format=%P', 'HEAD') == PARENT,
+    check(code == 5792 and output('git', 'show', '-s', '--format=%P', 'HEAD') == f'{PARENT} {UPSTREAM}',
           'unexpected version or parent')
     return code
 
@@ -279,7 +292,8 @@ def receipt():
     data = {'repo': os.environ['GITHUB_REPOSITORY'], 'branch': os.environ['GITHUB_REF_NAME'], 'commit': sha,
             'tree': output('git', 'rev-parse', 'HEAD^{tree}'), 'run': os.environ['GITHUB_RUN_ID'],
             'attempt': os.environ['GITHUB_RUN_ATTEMPT'], 'input_sha256': EXPECTED, **results,
-            'parent': PARENT, 'pubspec_lock_sha256': digest(Path('pubspec.lock').read_bytes()),
+            'parent': PARENT, 'upstream': UPSTREAM,
+            'pubspec_lock_sha256': digest(Path('pubspec.lock').read_bytes()),
             'viewport_sha256': VIEWPORTS, 'visual_counts': VISUAL,
             'png_sha256': {p.name: digest(p.read_bytes()) for p in sorted(COUNTS.parent.glob('*.png'))},
             'version_code': code, 'zipalign_4': True, 'package': meta.splitlines()[0], 'abi': 'arm64-v8a', 'libraries': native, 'signed': False,
