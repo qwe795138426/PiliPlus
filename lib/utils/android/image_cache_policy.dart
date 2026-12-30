@@ -82,7 +82,11 @@ class AndroidImageCachePolicy with WidgetsBindingObserver {
       // Avoid decoding again after a short app switch. Inactive includes PiP.
       _trim ??= Timer(const Duration(seconds: 30), () {
         _trim = null;
-        _cache.maximumSizeBytes = _foregroundBytes ~/ 4;
+        // Keep more decoded covers on large devices, not under power/heat pressure.
+        final generous =
+            _foregroundBytes >= (64 << 20) &&
+            coverMode == VideoCoverMode.normal;
+        _cache.maximumSizeBytes = _foregroundBytes ~/ (generous ? 2 : 4);
       });
     } else if (state == AppLifecycleState.resumed ||
         state == AppLifecycleState.inactive) {

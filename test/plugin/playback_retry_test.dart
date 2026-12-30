@@ -49,6 +49,9 @@ void main() {
     expect(attempts, [2]);
     schedule(2);
     await tester.pump(const Duration(seconds: 3));
+    expect(attempts, [2], reason: 'cooldown starts at dispatch, not at error');
+    schedule(2);
+    await tester.pump(const Duration(seconds: 3));
     expect(attempts, [2, 2]);
     retry.reset();
   });

@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/pages/common/multi_select/base.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,40 +22,87 @@ class MultiSelectAppBarWidget extends StatelessWidget
 
   @override
   Widget build(BuildContext context) {
-    if (visible ?? ctr.enableMultiSelect.value) {
-      final style = TextButton.styleFrom(visualDensity: VisualDensity.compact);
-      final colorScheme = ColorScheme.of(context);
-      return AppBar(
-        bottom: child.bottom,
-        leading: IconButton(
-          tooltip: '取消',
-          onPressed: ctr.handleSelect,
-          icon: const Icon(Icons.close_outlined),
-        ),
-        title: Obx(() => Text('已选: ${ctr.checkedCount}')),
-        actions: [
-          TextButton(
-            style: style,
-            onPressed: () => ctr.handleSelect(checked: true),
-            child: const Text('全选'),
+    if (!(visible ?? ctr.enableMultiSelect.value)) return child;
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final compact =
+            box.maxWidth <
+            260 +
+                (actions?.length ?? 0) * 48 +
+                6 * MediaQuery.textScalerOf(context).scale(14);
+        return AppBar(
+          bottom: child.bottom,
+          backgroundColor: c.surfaceContainerHigh,
+          titleSpacing: Style.compactSpace,
+          leading: IconButton(
+            tooltip: '取消',
+            onPressed: ctr.handleSelect,
+            icon: const Icon(Icons.close_rounded),
           ),
-          ...?actions,
-          TextButton(
-            style: style,
-            onPressed: () {
-              if (ctr.checkedCount == 0) return;
-              ctr.onRemove();
+          title: Obx(
+            () {
+              final count = ctr.checkedCount;
+              return Text(
+                compact && actions?.isNotEmpty == true ? '$count' : '已选 $count',
+                semanticsLabel: '已选 $count 项',
+                maxLines: 1,
+                overflow: .ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: c.onSurface,
+                ),
+              );
             },
-            child: Text(
-              '移除',
-              style: TextStyle(color: colorScheme.error),
-            ),
           ),
-          const SizedBox(width: 6),
-        ],
-      );
-    }
-    return child;
+          actions: [
+            if (compact)
+              IconButton(
+                tooltip: '全选',
+                onPressed: () => ctr.handleSelect(checked: true),
+                icon: const Icon(Icons.select_all_rounded),
+              )
+            else
+              TextButton(
+                onPressed: () => ctr.handleSelect(checked: true),
+                child: const Text('全选'),
+              ),
+            if (compact && actions?.isNotEmpty == true)
+              // Extra commands belong to the page (copy/move/update). Keep
+              // their actual buttons and callbacks, without squeezing out the
+              // count or either end action in a narrow, zoomed pane.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: math.max(0, box.maxWidth - 214),
+                ),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(mainAxisSize: .min, children: actions!),
+                ),
+              )
+            else
+              ...?actions,
+            Obx(() {
+              final enabled = ctr.checkedCount > 0;
+              if (compact) {
+                return IconButton(
+                  tooltip: '移除',
+                  color: c.error,
+                  onPressed: enabled ? ctr.onRemove : null,
+                  icon: const Icon(Icons.delete_outline_rounded),
+                );
+              }
+              return TextButton(
+                style: TextButton.styleFrom(foregroundColor: c.error),
+                onPressed: enabled ? ctr.onRemove : null,
+                child: const Text('移除'),
+              );
+            }),
+            const SizedBox(width: Style.cardSpace),
+          ],
+        );
+      },
+    );
   }
 
   @override

@@ -4,11 +4,8 @@ mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
   Timer? _liveTraceTimer;
   int _traceGeneration = 0;
   bool _traceEnabled = false;
-  int? _pendingTrace;
   LiveTraceReq? _liveTraceReq;
   LiveTraceResp? _liveTraceResp;
-  int get _liveTraceInterval =>
-      _liveTraceResp?.interval ?? LiveTraceResp.kInterval;
 
   Future<void> _initLiveTraceIfNeeded() async {
     if (isClosed || !isLoaded.value || !heartbeat.isLogin) return;
@@ -52,6 +49,12 @@ mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
 
   @protected
   void prepareTrace(LiveTraceReq request) {
+    if (_liveTraceReq != null) {
+      _traceGeneration++;
+      _liveTraceTimer?.cancel();
+      _liveTraceTimer = null;
+      _traceRunning = false;
+    }
     _liveTraceReq = request;
     if (_traceEnabled && plPlayerController.showDanmaku) _startLiveTraceTimer();
   }
@@ -66,70 +69,77 @@ mixin _LiveTraceMixin on GetxController, _LiveDataMixin {
           heartbeat: heartbeat,
         );
 
+  bool _traceRunning = false;
+  int _traceFailures = 0;
+
   void _startLiveTraceTimer() {
     _traceEnabled = true;
     if (_liveTraceReq == null ||
         !_ownsPlayer ||
         !plPlayerController.wantsPlay ||
-        _liveTraceTimer != null) {
+        _traceRunning) {
       return;
     }
-    _liveTraceReq!.seqId = 0; // reset
+    _traceRunning = true;
+    _traceFailures = 0;
+    _liveTraceReq!.seqId = 0;
     _liveTraceResp = null;
     _onLiveTrace();
-    _liveTraceTimer = Timer.periodic(
-      Duration(seconds: _liveTraceInterval),
-      _onLiveTrace,
-    );
   }
 
   void _stopLiveTraceTimer() {
-    _traceEnabled = false;
+    _traceEnabled = _traceRunning = false;
     _traceGeneration++;
     _liveTraceTimer?.cancel();
     _liveTraceTimer = null;
   }
 
-  Future<void> _onLiveTrace([_]) async {
-    // A pushed route may leave the stream playing, or take over the player.
-    if (!_ownsPlayer ||
-        !plPlayerController.showDanmaku ||
-        !plPlayerController.wantsPlay) {
+  Future<void> _onLiveTrace() async {
+    final generation = _traceGeneration;
+    bool canSend() =>
+        _ownsPlayer &&
+        plPlayerController.showDanmaku &&
+        plPlayerController.wantsPlay;
+    if (!canSend()) {
       _stopLiveTraceTimer();
       return;
     }
-    final generation = _traceGeneration;
-    if (_pendingTrace == generation) return;
-    _pendingTrace = generation;
     final request = _liveTraceReq!;
-    final LoadingState<LiveTraceResp> res;
+    LoadingState<LiveTraceResp> res;
     try {
       res = await sendTrace(request);
-    } finally {
-      if (_pendingTrace == generation) _pendingTrace = null;
+    } catch (error) {
+      if (kDebugMode) debugPrint('Live heartbeat failed: $error');
+      res = const LiveTraceTransportError(-1);
     }
-    if (!_ownsPlayer ||
-        generation != _traceGeneration ||
-        !identical(request, _liveTraceReq)) {
+    if (generation != _traceGeneration) return;
+    if (res is LiveTraceTransportError) {
+      if (!canSend() || ++_traceFailures > 2) {
+        _stopLiveTraceTimer();
+        return;
+      }
+      final seconds = math.max(
+        _liveTraceResp?.interval ?? 0,
+        LiveTraceResp.kInterval * _traceFailures,
+      );
+      _liveTraceTimer = Timer(Duration(seconds: seconds), _onLiveTrace);
       return;
     }
-    if (res case Success(:final response)) {
-      // A delayed response from before stop must not advance a restarted visit.
-      request.seqId++;
-      // update interval
-      final newInterval = response.interval;
-      if (_liveTraceInterval != newInterval) {
-        _liveTraceTimer?.cancel();
-        _liveTraceTimer = Timer.periodic(
-          Duration(seconds: newInterval),
-          _onLiveTrace,
-        );
-      }
-
-      _liveTraceResp = response;
-    } else {
-      Utils.reportError('live trace error: $res');
+    if (!canSend() || res is! Success<LiveTraceResp>) {
       _stopLiveTraceTimer();
+      return;
     }
+    final response = res.response;
+    // Timer treats a non-positive duration as zero.
+    // Never issue a follow-up with an invalid server interval.
+    if (response.interval <= 0 ||
+        response.interval > const Duration(days: 1).inSeconds) {
+      _stopLiveTraceTimer();
+      return;
+    }
+    _traceFailures = 0;
+    request.seqId++;
+    _liveTraceResp = response;
+    _liveTraceTimer = Timer(Duration(seconds: response.interval), _onLiveTrace);
   }
 }

@@ -71,9 +71,10 @@ import 'package:protobuf/protobuf.dart';
 part 'package:PiliPlus/common/widgets/context_menu/reply_menu_helper.dart';
 
 const _replyTextButtonStyle = ButtonStyle(
-  visualDensity: VisualDensity.compact,
+  visualDensity: VisualDensity.standard,
   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-  padding: WidgetStatePropertyAll(EdgeInsets.zero),
+  minimumSize: WidgetStatePropertyAll(Size(44, 40)),
+  padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6)),
 );
 
 final _colorsLight = [
@@ -121,7 +122,7 @@ class _ReplyFilterPlaceholderState extends State<ReplyFilterPlaceholder> {
     final colorScheme = ColorScheme.of(context);
     void expand() => setState(() => _expanded = true);
     return Material(
-      type: .transparency,
+      color: colorScheme.surfaceContainerLow,
       child: InkWell(
         onTap: expand,
         child: Padding(
@@ -137,7 +138,7 @@ class _ReplyFilterPlaceholderState extends State<ReplyFilterPlaceholder> {
                 Text(
                   widget.detail,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colorScheme.outline,
+                    color: colorScheme.onSurfaceVariant,
                   ),
                 ),
               _replyTextButton(
@@ -154,10 +155,10 @@ class _ReplyFilterPlaceholderState extends State<ReplyFilterPlaceholder> {
 }
 
 TextStyle _getActionStyle(ColorScheme colorScheme) => TextStyle(
-  height: 1,
+  height: 1.3,
   fontSize: 12,
   fontWeight: .normal,
-  color: colorScheme.outline,
+  color: colorScheme.onSurfaceVariant,
 );
 
 Widget _replyTextButton({
@@ -204,13 +205,13 @@ Widget _replyTranslateButton({
 
 (EdgeInsets, BorderRadius?) _subReplyDecoration(int index, int length) {
   if (length == 1) {
-    return const (.fromLTRB(8, 5, 8, 5), .all(.circular(6)));
+    return const (.fromLTRB(8, 5, 8, 5), .all(.circular(12)));
   }
   if (index == 0) {
-    return const (.fromLTRB(8, 8, 8, 4), .vertical(top: .circular(6)));
+    return const (.fromLTRB(8, 8, 8, 4), .vertical(top: .circular(12)));
   }
   if (index == length - 1) {
-    return const (.fromLTRB(8, 4, 8, 8), .vertical(bottom: .circular(6)));
+    return const (.fromLTRB(8, 4, 8, 8), .vertical(bottom: .circular(12)));
   }
   return const (.fromLTRB(8, 4, 8, 4), null);
 }
@@ -222,27 +223,29 @@ Widget _morePanelLayout({
   final colorScheme = ColorScheme.of(context);
   return ViewSafeArea.bottom(
     minBottom: 20,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        InkWell(
-          onTap: Get.back,
-          borderRadius: Style.bottomSheetRadius,
-          child: SizedBox(
-            height: 35,
-            child: Center(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colorScheme.outline,
-                  borderRadius: const .all(.circular(3)),
+    child: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: Get.back,
+            borderRadius: Style.bottomSheetRadius,
+            child: SizedBox(
+              height: 35,
+              child: Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colorScheme.onSurfaceVariant,
+                    borderRadius: const .all(.circular(3)),
+                  ),
+                  child: const SizedBox(width: 32, height: 3),
                 ),
-                child: const SizedBox(width: 32, height: 3),
               ),
             ),
           ),
-        ),
-        ...items,
-      ],
+          ...items,
+        ],
+      ),
     ),
   );
 }
@@ -325,7 +328,7 @@ class ReplyItemGrpc extends StatelessWidget {
     final divider = needsDivider
         ? Divider(
             height: 0.3,
-            color: colorScheme.outline.withValues(alpha: 0.08),
+            color: colorScheme.outlineVariant.withValues(alpha: 0.5),
           )
         : null;
 
@@ -370,7 +373,7 @@ class ReplyItemGrpc extends StatelessWidget {
         maxLines: maxLines,
         overflow: overflow,
         primary: colorScheme.primary,
-        style: const TextStyle(height: 1.75, fontSize: 14),
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.65),
         TextSpan(
           children: [
             if (replyControl.isUpTop) ...[
@@ -390,7 +393,9 @@ class ReplyItemGrpc extends StatelessWidget {
             _buildMessage(
               context,
               colorScheme,
-              replyItem.content,
+              replyControl.showTranslation
+                  ? replyItem.translatedContent
+                  : replyItem.content,
               replyControl,
             ),
           ],
@@ -439,7 +444,7 @@ class ReplyItemGrpc extends StatelessWidget {
       child = ReplyThreadedIndentBox(
         depth: depth,
         colors: colorScheme.isLight ? _colorsLight : _colorsDark,
-        divColor: colorScheme.outline.withValues(alpha: 0.08),
+        divColor: colorScheme.outlineVariant.withValues(alpha: 0.5),
         onTapLine: toggleCollapse,
         // onTapDot: (i) => debugPrint('onTapDot: $i'),
         onScrollLeft: onScrollLeft,
@@ -510,8 +515,9 @@ class ReplyItemGrpc extends StatelessWidget {
               style: TextStyle(
                 color: (vip.status > 0 && vip.type == 2)
                     ? colorScheme.vipColor
-                    : colorScheme.outline,
-                fontSize: 13,
+                    : colorScheme.onSurfaceVariant,
+                fontSize: Theme.of(context).textTheme.titleSmall!.fontSize,
+                fontWeight: Theme.of(context).textTheme.titleSmall!.fontWeight,
               ),
             ),
           ),
@@ -529,7 +535,8 @@ class ReplyItemGrpc extends StatelessWidget {
       ctime: Text.rich(
         maxLines: 1,
         overflow: .ellipsis,
-        style: TextStyle(fontSize: 11, color: colorScheme.outline),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: colorScheme.onSurfaceVariant),
         TextSpan(
           text: replyLevel == 0
               ? DateFormatUtils.format(
@@ -599,7 +606,7 @@ class ReplyItemGrpc extends StatelessWidget {
     late bool isProcessing = false;
     final color = replyControl.showTranslation
         ? colorScheme.primary
-        : colorScheme.outline.withValues(alpha: 0.8);
+        : colorScheme.onSurfaceVariant;
     return _replyTranslateButton(
       label: replyControl.showTranslation ? '原文' : '翻译',
       color: color,
@@ -669,8 +676,11 @@ class ReplyItemGrpc extends StatelessWidget {
       );
     }
 
-    return Row(
-      spacing: 2,
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 4,
+      runSpacing: 2,
       children: [
         if (onReply != null)
           _replyTextButton(
@@ -679,7 +689,7 @@ class ReplyItemGrpc extends StatelessWidget {
             icon: Icon(
               Icons.reply,
               size: 18,
-              color: colorScheme.outline.withValues(alpha: 0.8),
+              color: colorScheme.onSurfaceVariant,
             ),
             onPressed: () {
               feedBack();
@@ -702,7 +712,6 @@ class ReplyItemGrpc extends StatelessWidget {
             style: textStyle.copyWith(color: colorScheme.secondary),
           ),
         ?dialogBtn,
-        const Spacer(),
         ZanButtonGrpc(replyItem: replyItem),
       ],
     );
@@ -718,8 +727,8 @@ class ReplyItemGrpc extends StatelessWidget {
 
     return Material(
       animationDuration: Duration.zero,
-      color: colorScheme.onInverseSurface,
-      borderRadius: const BorderRadius.all(Radius.circular(6)),
+      color: colorScheme.surfaceContainer,
+      borderRadius: Style.mdRadius,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -762,6 +771,7 @@ class ReplyItemGrpc extends StatelessWidget {
       ),
     );
 
+    final childBasic = childReply.memberV2.basic;
     return InkWell(
       borderRadius: borderRadius,
       onTap: () => replyReply?.call(replyItem, childReply.id.toInt()),
@@ -773,21 +783,19 @@ class ReplyItemGrpc extends StatelessWidget {
           style: TextStyle(
             height: 1.6,
             fontSize: 14,
-            color: colorScheme.onSurface.withValues(alpha: 0.85),
+            color: colorScheme.onSurface,
           ),
           overflow: TextOverflow.ellipsis,
           maxLines: 2,
           TextSpan(
             children: [
               TextSpan(
-                text: childReply.member.name,
+                text: childBasic.name,
                 style: TextStyle(color: colorScheme.primary),
                 recognizer: NoDeadlineTapGestureRecognizer()
                   ..onTap = () {
                     feedBack();
-                    Get.toNamed(
-                      '/member?mid=${childReply.member.mid}',
-                    );
+                    Get.toNamed('/member?mid=${childBasic.mid}');
                   },
               ),
               if (childReply.mid == upMid) ...[
@@ -829,8 +837,8 @@ class ReplyItemGrpc extends StatelessWidget {
     return InkWell(
       onTap: () => replyReply?.call(replyItem, null),
       borderRadius: isSingle
-          ? const .all(.circular(6))
-          : const .vertical(bottom: .circular(6)),
+          ? const .all(.circular(12))
+          : const .vertical(bottom: .circular(12)),
       child: Padding(
         padding: isSingle
             ? const .fromLTRB(8, 6, 8, 6)
@@ -843,7 +851,7 @@ class ReplyItemGrpc extends StatelessWidget {
                 TextSpan(
                   text: 'UP主等人 ',
                   style: TextStyle(
-                    color: colorScheme.onSurface.withValues(alpha: 0.85),
+                    color: colorScheme.onSurface,
                   ),
                 ),
               TextSpan(
@@ -1133,6 +1141,7 @@ class ReplyItemGrpc extends StatelessWidget {
     required VoidCallback? onDelete,
     required bool isSubReply,
   }) {
+    final basic = item.memberV2.basic;
     late final message = item.content.message;
     final ownerMid = Int64(Accounts.main.mid);
     final theme = Theme.of(context);
@@ -1192,7 +1201,7 @@ class ReplyItemGrpc extends StatelessWidget {
             ),
           ),
         ],
-        if (ownerMid == upMid || ownerMid == item.member.mid)
+        if (ownerMid == upMid || ownerMid == basic.mid)
           ListTile(
             onTap: () async {
               Get.back();
@@ -1206,9 +1215,9 @@ class ReplyItemGrpc extends StatelessWidget {
                       TextSpan(
                         children: [
                           const TextSpan(text: '确定删除这条评论吗？\n\n'),
-                          if (ownerMid != item.member.mid) ...[
+                          if (ownerMid != basic.mid) ...[
                             TextSpan(
-                              text: '@${item.member.name}',
+                              text: '@${basic.name}',
                               style: TextStyle(color: colorScheme.primary),
                             ),
                             const TextSpan(text: ':\n'),

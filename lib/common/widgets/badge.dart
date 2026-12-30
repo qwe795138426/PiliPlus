@@ -7,6 +7,9 @@ class PBadge extends StatelessWidget {
   final String? text;
 
   final bool isStack;
+
+  /// Bound a right-aligned label to the available cover, even at large type.
+  final bool fitCover;
   final double? top;
   final double? right;
   final double? bottom;
@@ -30,6 +33,7 @@ class PBadge extends StatelessWidget {
     this.type = PBadgeType.primary,
     this.size = PBadgeSize.medium,
     this.isStack = true,
+    this.fitCover = false,
     this.fontSize = 11,
     this.isBold = true,
     this.textScaleFactor,
@@ -42,7 +46,8 @@ class PBadge extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final colorScheme = ColorScheme.of(context);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     final Color bgColor;
     final Color color;
@@ -101,23 +106,29 @@ class PBadge extends StatelessWidget {
           height: 1,
           fontSize: fontSize,
           color: color,
-          fontWeight: isBold ? FontWeight.bold : null,
+          fontWeight: isBold ? theme.bold : null,
         ),
         strutStyle: StrutStyle(
           leading: 0,
           height: 1,
           fontSize: fontSize,
-          fontWeight: isBold ? FontWeight.bold : null,
+          fontWeight: isBold ? theme.bold : null,
         ),
       ),
     );
     if (isStack) {
       return Positioned(
         top: top,
-        left: left,
+        left: fitCover ? left ?? right : left,
         right: right,
         bottom: bottom,
-        child: content,
+        child: fitCover
+            ? FittedBox(
+                alignment: Alignment.centerRight,
+                fit: BoxFit.scaleDown,
+                child: content,
+              )
+            : content,
       );
     } else {
       return content;

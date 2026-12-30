@@ -7,7 +7,6 @@ import 'package:PiliPlus/pages/common/multi_select/base.dart'
     show BaseMultiSelectMixin;
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/storage.dart';
-import 'package:collection/collection.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart' show Text;
@@ -57,38 +56,38 @@ class DownloadController extends GetxController
       return;
     }
     final list = <DownloadSeasonInfo>[];
+    final bySeason = <SeasonInfo, DownloadSeasonInfo>{};
+    final byFirstPage = <String, DownloadSeasonInfo>{};
+    final pages = <(SeasonInfo?, String), DownloadPageInfo>{};
     for (final entry in _downloadService.downloadList) {
       final pageId = entry.pageId;
-      final seasonInfo = entry.seasonInfo;
-      final season = seasonInfo != null
-          ? list.firstWhereOrNull((e) => e.seasonInfo == seasonInfo)
-          : list.firstWhereOrNull((e) => e.pageId == pageId);
-      if (season != null) {
-        final page = season.pages.firstWhereOrNull((e) => e.pageId == pageId);
-        if (page != null) {
-          final aSortKey = entry.sortKey;
-          final bSortKey = page.sortKey;
-          if (aSortKey < bSortKey) {
-            page
-              ..cover = entry.cover
-              ..sortKey = aSortKey;
-          }
-          page.entries.add(entry);
-        } else {
-          season.pages.add(
-            entry.toDownloadPageInfo(pageId, sortKey: seasonInfo!.index),
-          );
-        }
-      } else {
-        list.add(
-          DownloadSeasonInfo(
-            pageId: pageId,
-            seasonInfo: seasonInfo,
-            pages: [
-              entry.toDownloadPageInfo(pageId, sortKey: seasonInfo?.index),
-            ],
-          ),
+      final info = entry.seasonInfo;
+      var season = info == null ? byFirstPage[pageId] : bySeason[info];
+      if (season == null) {
+        season = DownloadSeasonInfo(
+          pageId: pageId,
+          seasonInfo: info,
+          pages: [],
         );
+        list.add(season);
+        if (info != null) bySeason[info] = season;
+        // Missing metadata matches the first group headed by this page only.
+        byFirstPage[pageId] ??= season;
+      }
+      final key = (season.seasonInfo, pageId);
+      final page = pages[key];
+      if (page == null) {
+        final first = entry.toDownloadPageInfo(pageId, sortKey: info?.index);
+        pages[key] = first;
+        season.pages.add(first);
+      } else {
+        final sortKey = entry.sortKey;
+        if (sortKey < page.sortKey) {
+          page
+            ..cover = entry.cover
+            ..sortKey = sortKey;
+        }
+        page.entries.add(entry);
       }
     }
     seasons.value = list;

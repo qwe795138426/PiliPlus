@@ -197,6 +197,7 @@ abstract class ReplyController<R> extends CommonListController<R, ReplyInfo> {
 
   @override
   Future<void> onRefresh() {
+    invalidateListRequest();
     nextOffset = null;
     subjectControl = null;
     return super.onRefresh();
@@ -342,26 +343,34 @@ abstract class ReplyController<R> extends CommonListController<R, ReplyInfo> {
     );
   }
 
+  Future<LoadingState<void>> requestTop(ReplyInfo item, Object oid, int type) =>
+      ReplyHttp.replyTop(
+        oid: oid,
+        type: type,
+        rpid: item.id,
+        isUpTop: item.replyControl.isUpTop,
+      );
+
   Future<void> onToggleTop(
     ReplyInfo item,
     int index,
     oid,
     int type,
   ) async {
-    bool isUpTop = item.replyControl.isUpTop;
-    final res = await ReplyHttp.replyTop(
-      oid: oid,
-      type: type,
-      rpid: item.id,
-      isUpTop: isUpTop,
-    );
+    final generation = listGeneration;
+    final isUpTop = item.replyControl.isUpTop;
+    final res = await requestTop(item, oid, type);
+    if (isClosed || generation != listGeneration) return;
+    final list = loadingState.value.dataOrNull;
+    if (list == null || item.replyControl.isUpTop != isUpTop) return;
+    // Local insertions and removals can shift indices within one generation.
+    final currentIndex = list.indexWhere((reply) => identical(reply, item));
+    if (currentIndex < 0) return;
     if (res.isSuccess) {
-      item.replyControl.isUpTop = !isUpTop;
-      if (!isUpTop && index != 0) {
-        final list = loadingState.value.data!;
-        list
-          ..first.replyControl.isUpTop = false
-          ..insert(0, list.removeAt(index));
+      item.ensureReplyControl().isUpTop = hasUpTop = !isUpTop;
+      if (!isUpTop && currentIndex != 0) {
+        list.first.ensureReplyControl().isUpTop = false;
+        list.insert(0, list.removeAt(currentIndex));
       }
       loadingState.refresh();
       SmartDialog.showToast('${isUpTop ? '取消' : ''}置顶成功');

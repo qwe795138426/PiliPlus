@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
 import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
@@ -114,7 +115,7 @@ class _SettingPageState extends State<SettingPage> {
       body: ViewSafeArea.horizontal(
         child: SettingLayout(
           left: _buildList(),
-          dividerColor: theme.colorScheme.outline.withValues(alpha: 0.1),
+          dividerColor: theme.colorScheme.outlineVariant,
           right: _isPortrait
               ? null
               : switch (_type) {
@@ -152,43 +153,77 @@ class _SettingPageState extends State<SettingPage> {
     if (_isPortrait) {
       return null;
     } else {
-      return type == _type ? theme.colorScheme.onInverseSurface : null;
+      return type == _type ? theme.colorScheme.secondaryContainer : null;
     }
   }
 
   Widget _buildList() {
+    final colors = theme.colorScheme;
     final titleStyle = theme.textTheme.titleMedium!;
+    Widget leading(Icon icon, [SettingType? type]) => SizedBox.square(
+      dimension: 36,
+      child: Center(
+        child: IconTheme(
+          data: IconThemeData(
+            size: 22,
+            color: !_isPortrait && type == _type
+                ? colors.onSecondaryContainer
+                : colors.primary,
+          ),
+          child: icon,
+        ),
+      ),
+    );
+    Widget section(String label) => Padding(
+      padding: const EdgeInsets.fromLTRB(18, 18, 16, 6),
+      child: Semantics(
+        header: true,
+        child: Text(
+          label,
+          style: theme.textTheme.labelLarge?.copyWith(color: colors.primary),
+        ),
+      ),
+    );
     final subTitleStyle = theme.textTheme.labelMedium!.copyWith(
-      color: theme.colorScheme.outline,
+      color: colors.onSurfaceVariant,
     );
     return CustomScrollView(
       slivers: [
         SliverList.list(
           children: [
             _buildSearchItem(theme),
-            ..._items
-                .take(_items.length - 1)
-                .map(
-                  (item) => ListTile(
-                    tileColor: _getTileColor(item.type),
-                    onTap: () => _toPage(item.type),
-                    leading: item.icon,
-                    title: Text(item.type.title, style: titleStyle),
-                    subtitle: item.subtitle == null
-                        ? null
-                        : Text(item.subtitle!, style: subTitleStyle),
-                  ),
-                ),
+            for (final item in _items.take(_items.length - 1)) ...[
+              if (item.type == SettingType.privacySetting) section('账号与内容'),
+              if (item.type == SettingType.videoSetting) section('播放与互动'),
+              if (item.type == SettingType.styleSetting) section('外观与服务'),
+              ListTile(
+                tileColor: _getTileColor(item.type),
+                onTap: () => _toPage(item.type),
+                leading: leading(item.icon, item.type),
+                trailing: _isPortrait
+                    ? Icon(
+                        Icons.chevron_right_rounded,
+                        color: colors.onSurfaceVariant,
+                        size: 20,
+                      )
+                    : null,
+                title: Text(item.type.title, style: titleStyle),
+                subtitle: item.subtitle == null
+                    ? null
+                    : Text(item.subtitle!, style: subTitleStyle),
+              ),
+            ],
+            section('账户操作与关于'),
             ListTile(
               onTap: () => LoginPageController.switchAccountDialog(context),
-              leading: const Icon(Icons.switch_account_outlined),
+              leading: leading(const Icon(Icons.switch_account_outlined)),
               title: Text('切换账号', style: titleStyle),
             ),
             Obx(
               () => _noAccount.value
                   ? const SizedBox.shrink()
                   : ListTile(
-                      leading: const Icon(Icons.logout_outlined),
+                      leading: leading(const Icon(Icons.logout_outlined)),
                       onTap: () => _logoutDialog(context),
                       title: Text('退出登录', style: titleStyle),
                     ),
@@ -196,7 +231,10 @@ class _SettingPageState extends State<SettingPage> {
             ListTile(
               tileColor: _getTileColor(_items.last.type),
               onTap: () => _toPage(_items.last.type),
-              leading: _items.last.icon,
+              leading: leading(_items.last.icon, _items.last.type),
+              trailing: _isPortrait
+                  ? const Icon(Icons.chevron_right_rounded, size: 20)
+                  : null,
               title: Text(_items.last.type.title, style: titleStyle),
             ),
           ],
@@ -294,13 +332,13 @@ class _SettingPageState extends State<SettingPage> {
       bottom: 8,
     ),
     child: Material(
-      color: theme.colorScheme.onInverseSurface,
-      borderRadius: const BorderRadius.all(Radius.circular(50)),
+      color: theme.colorScheme.surfaceContainerHigh,
+      borderRadius: Style.searchRadius,
       child: InkWell(
         onTap: () => Get.toNamed('/settingsSearch'),
-        borderRadius: const BorderRadius.all(Radius.circular(50)),
+        borderRadius: Style.searchRadius,
         child: const Padding(
-          padding: EdgeInsets.symmetric(vertical: 8),
+          padding: EdgeInsets.symmetric(vertical: 13),
           child: Center(
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -311,7 +349,7 @@ class _SettingPageState extends State<SettingPage> {
                   Icons.search,
                 ),
                 Text(
-                  ' 搜索',
+                  ' 搜索设置',
                   style: TextStyle(height: 1),
                   strutStyle: StrutStyle(height: 1, leading: 0),
                 ),

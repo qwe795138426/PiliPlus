@@ -1,8 +1,9 @@
-import 'dart:async' show Timer;
+import 'dart:async' show scheduleMicrotask;
 
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/selection_text.dart';
 import 'package:PiliPlus/models_new/live/live_superchat/item.dart';
+import 'package:PiliPlus/pages/live_room/superchat/countdown_clock.dart';
 import 'package:PiliPlus/pages/member/widget/medal_widget.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/color_utils.dart';
@@ -40,83 +41,71 @@ class SuperChatCard extends StatefulWidget {
 }
 
 class _SuperChatCardState extends State<SuperChatCard> {
-  Timer? _timer;
+  static final _clock = SuperChatClock();
   RxInt? _remains;
-  late SuperChatItem item;
+  int _generation = 0;
+  bool _visible = false;
+  bool _menuOpen = false;
+  bool _removed = false;
 
   @override
-  void initState() {
-    super.initState();
-    _init();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
+    _sync();
   }
 
   @override
   void didUpdateWidget(SuperChatCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.item != oldWidget.item) {
-      _init();
+    if (!identical(widget.item, oldWidget.item) ||
+        widget.persistentSC != oldWidget.persistentSC) {
+      _generation++;
+      _menuOpen = _removed = false;
+      _remains = null;
+      _sync();
     }
   }
 
-  void _init() {
-    item = widget.item;
-    if (widget.persistentSC) return;
-    _cancelTimer();
-    if (item.expired) {
-      _remove();
+  void _sync() {
+    if (!_visible || widget.persistentSC || _menuOpen || _removed) {
+      _clock.unsubscribe(_tick);
       return;
     }
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final offset = item.endTime - now;
-    if (offset > 0) {
-      _remains = offset.obs;
-      _startTimer();
-    } else {
-      _remove();
+    _remains ??= 0.obs;
+    _clock.subscribe(_tick);
+    if (_clock.running) _tick();
+  }
+
+  void _tick() {
+    final item = widget.item;
+    final left = item.endTime - DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    if (!item.expired && left > 0) {
+      _remains!.value = left;
+      return;
     }
-  }
-
-  void _remove() {
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => Timer(const Duration(seconds: 1), _onRemove),
-    );
-  }
-
-  void _onRemove() {
-    item.expired = true;
-    widget.onRemove?.call();
-  }
-
-  void _callback(_) {
-    final remains = _remains!.value;
-    if (remains > 0) {
-      _remains!.value = remains - 1;
-    } else {
-      _cancelTimer();
-      _onRemove();
-    }
-  }
-
-  void _startTimer() {
-    _timer = Timer.periodic(const Duration(seconds: 1), _callback);
-  }
-
-  void _cancelTimer() {
-    _timer?.cancel();
-    _timer = null;
+    _clock.unsubscribe(_tick);
+    _removed = true;
+    final generation = _generation;
+    // The first tick can occur during build. Never remove a replacement card.
+    scheduleMicrotask(() {
+      if (!mounted || generation != _generation) return;
+      item.expired = true;
+      widget.onRemove?.call();
+    });
   }
 
   @override
   void dispose() {
-    _cancelTimer();
+    _clock.unsubscribe(_tick);
     super.dispose();
   }
 
   void _showMenu(Offset offset, SuperChatItem item) {
-    final flag = _timer != null;
-    if (flag) {
-      _cancelTimer();
-    }
+    if (_menuOpen) return;
+    final generation = _generation;
+    _menuOpen = true;
+    _sync();
     showMenu(
       context: context,
       position: PageUtils.menuPosition(offset),
@@ -127,6 +116,14 @@ class _SuperChatCardState extends State<SuperChatCard> {
           child: Text(
             '访问: ${item.userInfo.uname}',
             style: const TextStyle(fontSize: 13),
+          ),
+        ),
+        PopupMenuItem(
+          height: 38,
+          onTap: () => Utils.copyText(item.message),
+          child: const Text(
+            '复制 SC 文本',
+            style: TextStyle(fontSize: 13),
           ),
         ),
         PopupMenuItem(
@@ -158,15 +155,15 @@ class _SuperChatCardState extends State<SuperChatCard> {
         ),
       ],
     ).whenComplete(() {
-      if (flag && mounted) {
-        _startTimer();
-      }
+      if (!mounted || generation != _generation) return;
+      _menuOpen = false;
+      _sync();
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    return _build(item: item, remains: _remains, showMenu: _showMenu);
+    return _build(item: widget.item, remains: _remains, showMenu: _showMenu);
   }
 }
 

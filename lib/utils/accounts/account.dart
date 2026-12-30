@@ -1,14 +1,21 @@
+// ignore_for_file: non_constant_identifier_names
+
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/http/init.dart';
+import 'package:PiliPlus/http/loading_state.dart';
+import 'package:PiliPlus/http/refresh.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/grpc_headers.dart';
+import 'package:PiliPlus/utils/accounts/session_rotation.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
+import 'package:PiliPlus/utils/login_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart' show Options;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:hive_ce/hive.dart';
 
 sealed class Account {
@@ -43,6 +50,9 @@ sealed class Account {
   set buvid(String value) => throw UnimplementedError();
   String get buvid => throw UnimplementedError();
 
+  int? get _expiresIn => null;
+  int? get expiresIn => _expiresIn;
+
   const Account();
 }
 
@@ -53,12 +63,14 @@ class LoginAccount extends Account {
   @override
   @HiveField(0)
   final DefaultCookieJar cookieJar;
+  String? _accessKey;
   @override
   @HiveField(1)
-  final String? accessKey;
+  String? get accessKey => _accessKey;
+  String? _refresh;
   @override
   @HiveField(2)
-  final String? refresh;
+  String? get refresh => _refresh;
   @override
   @HiveField(3)
   final Set<AccountType> type;
@@ -76,6 +88,10 @@ class LoginAccount extends Account {
   }
 
   @override
+  @HiveField(5)
+  int? _expiresIn;
+
+  @override
   bool activated = false;
 
   @override
@@ -88,34 +104,71 @@ class LoginAccount extends Account {
     'x-bili-aurora-eid': IdUtils.genAuroraEid(mid),
   };
 
+  Map<String, String>? _grpcHeaders;
   @override
-  late final Map<String, String> grpcHeaders = GrpcHeaders.newHeaders(this);
+  Map<String, String> get grpcHeaders =>
+      _grpcHeaders ??= GrpcHeaders.newHeaders(this);
 
+  // Refresh and Set-Cookie both replace entries in this jar.
   @override
-  late final String csrf =
-      cookieJar.domainCookies['bilibili.com']!['/']!['bili_jct']!.cookie.value;
+  String get csrf => _hasDelete
+      ? ''
+      : cookieJar
+            .domainCookies['bilibili.com']!['/']!['bili_jct']!
+            .cookie
+            .value;
 
   bool _hasDelete = false;
+  bool get isDeleted => _hasDelete;
+
+  // Identity matters: account equality only compares numeric IDs.
+  bool get ownsSession => !_hasDelete && identical(_box.get(_midStr), this);
+
+  // Revoke before Hive yields (clear waits for its backend before dropping
+  // the in-memory keys). A failed write can roll the old value back.
+  static Future<void> retireDuring(
+    Iterable<LoginAccount> accounts,
+    Future<void> Function() write,
+  ) async {
+    final retired = accounts.where((a) => a.ownsSession).toList();
+    for (final a in retired) {
+      a._hasDelete = true;
+    }
+    try {
+      await write();
+    } catch (_) {
+      for (final a in retired) {
+        if (identical(a._box.get(a._midStr), a)) a._hasDelete = false;
+      }
+      rethrow;
+    }
+  }
 
   @override
-  Future<void> delete() {
+  Future<void> delete() async {
+    if (!ownsSession) return;
     _hasDelete = true;
-    return Future.wait([cookieJar.deleteAll(), _box.delete(_midStr)]);
+    await Future.wait([cookieJar.deleteAll(), _box.delete(_midStr)]);
   }
 
   @override
   Future<void>? onChange() {
     if (_hasDelete) return null;
-    return _box.put(_midStr, this);
+    final old = _box.get(_midStr);
+    if (old == null || identical(old, this)) return _box.put(_midStr, this);
+    // All three login paths save the new instance through onChange().
+    type.addAll(old.type);
+    return Accounts.replaceLogins({_midStr: this});
   }
 
   @override
-  Map<String, dynamic>? toJson() => {
+  Map<String, dynamic> toJson() => {
     'cookies': cookieJar.toJson(),
     'accessKey': accessKey,
     'refresh': refresh,
     'buvid': buvid,
     'type': type.map((i) => i.index).toList(),
+    'expires_in': ?expiresIn,
   };
 
   late final String _midStr = cookieJar
@@ -125,24 +178,92 @@ class LoginAccount extends Account {
 
   late final Box<LoginAccount> _box = Accounts.account;
 
-  LoginAccount(
-    this.cookieJar,
-    this.accessKey,
-    this.refresh, [
+  LoginAccount({
+    required this.cookieJar,
+    this._accessKey,
+    this._refresh,
     Set<AccountType>? type,
     String? buvid,
-  ]) : type = type ?? {} {
+    this._expiresIn,
+  }) : type = type ?? {} {
     if (buvid != null) _buvid = buvid;
-    cookieJar.setBuvid3();
   }
 
   factory LoginAccount.fromJson(Map json) => LoginAccount(
-    BiliCookieJar.fromJson(json['cookies']),
-    json['accessKey'],
-    json['refresh'],
-    (json['type'] as Iterable?)?.map((i) => AccountType.values[i]).toSet(),
-    json['buvid'],
+    cookieJar: BiliCookieJar.fromJson(json['cookies']),
+    accessKey: json['accessKey'],
+    refresh: json['refresh'],
+    type: (json['type'] as Iterable?)
+        ?.map((i) => AccountType.values[i])
+        .toSet(),
+    buvid: json['buvid'],
+    expiresIn: json['expires_in'],
   );
+
+  static int get _nowInSeconds => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+  Future<void>? _refreshing;
+
+  Future<void> refreshTokenIfNeeded([_]) =>
+      _refreshing ??= _refreshIfNeeded().whenComplete(() {
+        _refreshing = null;
+      });
+
+  Future<void> _refreshIfNeeded() async {
+    try {
+      if (!ownsSession) return;
+      var expiresIn = _expiresIn;
+      if (expiresIn == null) {
+        final oauthInfo = await RefreshHttp.oauthInfo(this);
+        if (!ownsSession) return;
+        if (oauthInfo case Success(:final response)) {
+          _expiresIn = expiresIn =
+              _nowInSeconds + (response['expires_in'] as int);
+          await onChange();
+        }
+      }
+      if (!ownsSession || expiresIn == null) return;
+
+      final expiresInDays =
+          (expiresIn - _nowInSeconds) / Duration.secondsPerDay;
+      if (expiresInDays < 5) {
+        final refreshToken = await RefreshHttp.refreshToken(this);
+        if (!ownsSession) return;
+
+        if (refreshToken case Success(:final response)) {
+          final rotation = SessionRotation.parse(response, mid);
+          if (rotation == null) return;
+          final confirm = await RefreshHttp.confirmRefresh(
+            this,
+            session: rotation.cookies['SESSDATA']!.value,
+          );
+          if (ownsSession && confirm.isSuccess) {
+            final now = _nowInSeconds;
+            final domain = cookieJar.domainCookies['bilibili.com'] ??= {};
+            final cookies = domain['/'] ??= {};
+            rotation.cookies['b_nut'] = Cookie('b_nut', now.toString());
+            for (final entry in rotation.cookies.entries) {
+              cookies[entry.key] = SerializableCookie(
+                entry.value..setBiliDomain(),
+              );
+            }
+            _accessKey = rotation.access;
+            _refresh = rotation.refresh;
+            _expiresIn = now + rotation.lifetime;
+            _grpcHeaders = null;
+
+            await onChange();
+
+            if (ownsSession && type.contains(AccountType.main)) {
+              await LoginUtils.setWebCookie(this);
+            }
+          }
+        }
+      }
+    } catch (_) {
+      if (kDebugMode) rethrow;
+    }
+  }
 
   @override
   int get hashCode => mid.hashCode;

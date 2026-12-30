@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/constants.dart';
+import 'package:PiliPlus/http/request_cookies.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
@@ -12,29 +13,23 @@ import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
-import 'package:material_ui/material_ui.dart';
 
 final _setCookieReg = RegExp('(?<=)(,)(?=[^;]+?=)');
 
 class AccountManager extends Interceptor {
   AccountManager();
 
-  static String getCookies(List<Cookie> cookies) {
-    // Sort cookies by path (longer path first).
-    cookies.sort((a, b) {
-      if (a.path == null && b.path == null) {
-        return 0;
-      } else if (a.path == null) {
-        return -1;
-      } else if (b.path == null) {
-        return 1;
-      } else {
-        return b.path!.length.compareTo(a.path!.length);
-      }
-    });
-    return cookies.map((cookie) => '${cookie.name}=${cookie.value}').join('; ');
+  static bool _rejectDeleted(
+    Account account,
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) {
+    if (account is! LoginAccount || account.ownsSession) return false;
+    handler.reject(
+      DioException.requestCancelled(requestOptions: options, reason: null),
+    );
+    return true;
   }
 
   @override
@@ -42,6 +37,11 @@ class AccountManager extends Interceptor {
     final path = options.path;
 
     final account = _bindRequestAccount(options);
+    if (_rejectDeleted(account, options, handler)) return;
+    if (ApiType.loginApi.contains(path)) {
+      options.followRedirects = false;
+      options.extra['noRetry'] = true;
+    }
 
     if (account is NoAccount || _skipCookie(path)) return handler.next(options);
 
@@ -65,7 +65,6 @@ class AccountManager extends Interceptor {
 
     // app端不需要管理cookie
     if (isApp) {
-      // if (kDebugMode) debugPrint('is app: ${options.path}');
       final dataPtr = (options.method == 'POST' && options.data is Map
           ? (options.data as Map).cast<String, dynamic>()
           : options.queryParameters);
@@ -74,25 +73,14 @@ class AccountManager extends Interceptor {
           dataPtr['access_key'] = account.accessKey!;
         }
         AppSign.appSign(dataPtr..remove('sign'));
-        // if (kDebugMode) debugPrint(dataPtr.toString());
       }
       return handler.next(options);
     } else {
       account.cookieJar
           .loadForRequest(options.uri)
           .then((cookies) {
-            final previousCookies =
-                options.headers[HttpHeaders.cookieHeader] as String?;
-            final newCookies = getCookies([
-              ...?previousCookies
-                  ?.split(';')
-                  .where((e) => e.isNotEmpty)
-                  .map(Cookie.fromSetCookieValue),
-              ...cookies,
-            ]);
-            options.headers[HttpHeaders.cookieHeader] = newCookies.isNotEmpty
-                ? newCookies
-                : '';
+            if (_rejectDeleted(account, options, handler)) return;
+            attachRequestCookies(options, cookies);
             handler.next(options);
           })
           .catchError((Object e, StackTrace s) {
@@ -158,6 +146,10 @@ class AccountManager extends Interceptor {
   }
 
   static void toast(DioException err) {
+    if (err.type == DioExceptionType.cancel ||
+        err.requestOptions.extra['deferSessionCookies'] == true) {
+      return;
+    }
     const skipShow = [
       'heartbeat',
       'history/report',
@@ -169,17 +161,18 @@ class AccountManager extends Interceptor {
       'biliimg.com',
       'site/getCoin',
     ];
-    String url = err.requestOptions.uri.toString();
-    if (kDebugMode) debugPrint('🌹🌹ApiInterceptor: $url\n$err');
+    final uri = err.requestOptions.uri;
+    final url = uri.toString();
     if (skipShow.any(url.contains) ||
         (url.contains('skipSegments') && err.requestOptions.method == 'GET')) {
       // skip
     } else {
-      dioError(err).then((res) => SmartDialog.showToast(res + url));
+      dioError(err).then((res) => SmartDialog.showToast('$res ${uri.host}'));
     }
   }
 
   static Future<void> _saveCookies(Account account, Response response) async {
+    if (account is LoginAccount && !account.ownsSession) return;
     final setCookies = response.headers[HttpHeaders.setCookieHeader];
     if (setCookies == null || setCookies.isEmpty) {
       return;
@@ -190,24 +183,10 @@ class AccountManager extends Interceptor {
         .where((cookie) => cookie.isNotEmpty)
         .map(Cookie.fromSetCookieValue)
         .toList();
-    final statusCode = response.statusCode ?? 0;
-    final locations = response.headers[HttpHeaders.locationHeader] ?? const [];
-    final isRedirectRequest = statusCode >= 300 && statusCode < 400;
-    final originalUri = response.requestOptions.uri;
-    final realUri = originalUri.resolveUri(response.realUri);
+    // A Location header is not authority to seed cookies on its target.
+    final realUri = response.requestOptions.uri.resolveUri(response.realUri);
     await account.cookieJar.saveFromResponse(realUri, cookies);
-    if (isRedirectRequest && locations.isNotEmpty) {
-      final originalUri = response.realUri;
-      await Future.wait(
-        locations.map(
-          (location) => account.cookieJar.saveFromResponse(
-            // Resolves the location based on the current Uri.
-            originalUri.resolve(location),
-            cookies,
-          ),
-        ),
-      );
-    }
+    if (account is LoginAccount && !account.ownsSession) return;
     await account.onChange();
   }
 
@@ -231,8 +210,10 @@ class AccountManager extends Interceptor {
 
   static Account? _boundRequestAccount(RequestOptions options) {
     final path = options.path;
-    final account = options.extra['account'] as Account;
-    if (account is NoAccount ||
+    final account = options.extra['account'] as Account?;
+    if (account == null ||
+        account is NoAccount ||
+        options.extra['deferSessionCookies'] == true ||
         path.startsWith(HttpString.appBaseUrl) ||
         _skipCookie(path)) {
       return null;
@@ -267,7 +248,7 @@ class AccountManager extends Interceptor {
         } catch (_) {
           desc = '';
         }
-        return '$desc网络异常 ${error.error}';
+        return '${desc}网络异常';
     }
   }
 }

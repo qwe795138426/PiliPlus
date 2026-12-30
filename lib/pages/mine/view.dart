@@ -15,6 +15,7 @@ import 'package:PiliPlus/pages/home/view.dart';
 import 'package:PiliPlus/pages/login/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/pages/mine/controller.dart';
+import 'package:PiliPlus/pages/mine/widgets/card_list.dart';
 import 'package:PiliPlus/pages/mine/widgets/fav_item.dart';
 import 'package:PiliPlus/pages/mine/widgets/history_item.dart';
 import 'package:PiliPlus/pages/mine/widgets/item_layout.dart';
@@ -135,8 +136,18 @@ class _MediaPageState extends CommonPageState<MinePage>
         mainAxisSize: .min,
         mainAxisAlignment: .center,
         children: [
-          Icon(action.icon, color: secondary),
-          Text(action.title, style: const TextStyle(fontSize: 13)),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Icon(action.icon, color: secondary, size: 25),
+            ),
+          ),
+          Text(
+            action.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
         ],
       ),
     );
@@ -227,7 +238,7 @@ class _MediaPageState extends CommonPageState<MinePage>
   Widget _buildUserInfo() {
     final style = TextStyle(
       fontSize: theme.textTheme.titleMedium!.fontSize,
-      fontWeight: FontWeight.bold,
+      fontWeight: theme.bold,
     );
     final labelStyle = theme.textTheme.labelMedium!.copyWith(
       color: theme.colorScheme.outline,
@@ -238,7 +249,7 @@ class _MediaPageState extends CommonPageState<MinePage>
     );
     final coinValStyle = TextStyle(
       fontSize: theme.textTheme.labelMedium!.fontSize,
-      fontWeight: FontWeight.bold,
+      fontWeight: theme.bold,
       color: secondary,
     );
     return Obx(() {
@@ -356,13 +367,13 @@ class _MediaPageState extends CommonPageState<MinePage>
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 225),
                         child: LinearProgressIndicator(
-                          minHeight: 2.25,
+                          minHeight: 4,
+                          borderRadius: Style.mdRadius,
                           value: hasLevel
                               ? levelInfo.currentExp! / levelInfo.nextExp!
                               : 0,
-                          backgroundColor: theme.colorScheme.outline.withValues(
-                            alpha: 0.4,
-                          ),
+                          backgroundColor:
+                              theme.colorScheme.surfaceContainerHighest,
                           valueColor: AlwaysStoppedAnimation<Color>(secondary),
                           stopIndicatorColor: Colors.transparent,
                         ),
@@ -503,22 +514,11 @@ class _MediaPageState extends CommonPageState<MinePage>
         if (response == null || response.isEmpty) {
           return const SizedBox.shrink();
         }
-        child = SizedBox(
-          height: 180,
-          child: ListView.separated(
-            itemCount: response.length,
-            controller: tabCtr.scrollController,
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const .only(left: 20, top: 10, right: 20),
-            itemBuilder: (context, index) {
-              if (index == response.length - 1) {
-                tabCtr.onLoadMore();
-              }
-              return SizedBox(width: 180, child: itemBuilder(response[index]));
-            },
-            scrollDirection: .horizontal,
-            separatorBuilder: (_, _) => const SizedBox(width: 14),
-          ),
+        child = MineCardList(
+          itemCount: response.length,
+          controller: tabCtr.scrollController,
+          onEnd: tabCtr.onLoadMore,
+          itemBuilder: (context, index) => itemBuilder(response[index]),
         );
       case Error(:final errMsg):
         if (errMsg == null) return const SizedBox.shrink();
@@ -529,7 +529,12 @@ class _MediaPageState extends CommonPageState<MinePage>
     }
     return Column(
       children: [
-        Divider(height: 20, color: colorScheme.outline.withValues(alpha: 0.1)),
+        Divider(
+          height: 24,
+          indent: 20,
+          endIndent: 20,
+          color: colorScheme.outlineVariant,
+        ),
         ListTile(
           dense: true,
           onTap: onPushDetail,
@@ -540,7 +545,7 @@ class _MediaPageState extends CommonPageState<MinePage>
                 children: [
                   TextSpan(
                     text: '${tab.label}  ',
-                    style: const TextStyle(fontSize: 16, fontWeight: .bold),
+                    style: TextStyle(fontSize: 16, fontWeight: theme.bold),
                   ),
                   if (tabCtr.count != null)
                     TextSpan(

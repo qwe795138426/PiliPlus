@@ -9,6 +9,7 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models_new/live/live_follow/item.dart';
 import 'package:PiliPlus/pages/live_follow/controller.dart';
 import 'package:PiliPlus/pages/live_follow/widgets/live_item_follow.dart';
+import 'package:PiliPlus/pages/live/widgets/live_card_layout.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -50,13 +51,8 @@ class _LiveFollowPageState extends State<LiveFollowPage> {
     );
   }
 
-  late final gridDelegate = SliverGridDelegateWithExtentAndRatio(
-    mainAxisSpacing: Style.cardSpace,
-    crossAxisSpacing: Style.cardSpace,
-    maxCrossAxisExtent: Grid.smallCardWidth,
-    childAspectRatio: Style.aspectRatio,
-    mainAxisExtent: MediaQuery.textScalerOf(context).scale(90),
-  );
+  SliverGridDelegateWithExtentAndRatio get gridDelegate =>
+      LiveGrid.withAuthor.delegate(context);
 
   Widget _buildBody(LoadingState<List<LiveFollowItem>?> loadingState) {
     return switch (loadingState) {
@@ -64,7 +60,7 @@ class _LiveFollowPageState extends State<LiveFollowPage> {
         gridDelegate: gridDelegate,
         delegate: const SliverSingleChildDelegate(
           count: 10,
-          child: VideoCardVSkeleton(),
+          child: VideoCardVSkeleton(metadataRows: 1),
         ),
       ),
       Success(:final response) =>

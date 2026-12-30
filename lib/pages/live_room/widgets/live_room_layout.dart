@@ -19,6 +19,7 @@
 
 import 'dart:math' as math;
 
+import 'package:PiliPlus/pages/live_room/widgets/room_chrome.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/slotted_helper.dart';
 import 'package:PiliPlus/utils/extension/size_ext.dart';
@@ -84,6 +85,7 @@ class LiveRoomLayout
   @override
   _RenderLiveRoomLayout createRenderObject(BuildContext context) {
     return _RenderLiveRoomLayout(
+      toolbarHeight: LiveRoomIdentity.height(context),
       padding: padding,
       isVertical: isVertical,
       isPortrait: isPortrait,
@@ -97,6 +99,7 @@ class LiveRoomLayout
     _RenderLiveRoomLayout renderObject,
   ) {
     renderObject
+      ..toolbarHeight = LiveRoomIdentity.height(context)
       ..padding = padding
       ..isVertical = isVertical
       ..isPortrait = isPortrait
@@ -113,11 +116,19 @@ class _RenderLiveRoomLayout extends RenderBox
   RenderBox get background => childForSlot(.background)!;
 
   _RenderLiveRoomLayout({
+    required this._toolbarHeight,
     required this._padding,
     required this._isVertical,
     required this._isPortrait,
     required this._isFullScreen,
   });
+
+  double _toolbarHeight;
+  set toolbarHeight(double value) {
+    if (_toolbarHeight == value) return;
+    _toolbarHeight = value;
+    markNeedsLayout();
+  }
 
   EdgeInsets _padding;
   EdgeInsets get padding => _padding;
@@ -174,7 +185,7 @@ class _RenderLiveRoomLayout extends RenderBox
           ? __isPortrait
                 ? padding.top
                 : 0.0
-          : padding.top + kToolbarHeight,
+          : padding.top + _toolbarHeight,
     );
     appBar.layout(BoxConstraints.tight(appBarSize));
     setOffset(appBar, .zero);
@@ -188,9 +199,17 @@ class _RenderLiveRoomLayout extends RenderBox
     switch (layoutType) {
       case .PP:
         if (!isFullScreen) {
-          final input = this.input;
-          inputSize = Size(maxWidth, _kInputHeight + padding.bottom);
-          input.layout(BoxConstraints.tight(inputSize));
+          final input = this.input
+            ..layout(
+              BoxConstraints(
+                minWidth: maxWidth,
+                maxWidth: maxWidth,
+                minHeight: _kInputHeight + padding.bottom,
+                maxHeight: maxHeight * .45,
+              ),
+              parentUsesSize: true,
+            );
+          inputSize = input.size;
           setOffset(input, Offset(0.0, maxHeight - inputSize.height));
         }
 
@@ -222,9 +241,17 @@ class _RenderLiveRoomLayout extends RenderBox
         setOffset(player, Offset(0.0, appBarSize.height));
 
         if (!isFullScreen) {
-          final input = this.input;
-          inputSize = Size(maxWidth, _kInputHeight + padding.bottom);
-          input.layout(BoxConstraints.tight(inputSize));
+          final input = this.input
+            ..layout(
+              BoxConstraints(
+                minWidth: maxWidth,
+                maxWidth: maxWidth,
+                minHeight: _kInputHeight + padding.bottom,
+                maxHeight: maxHeight * .45,
+              ),
+              parentUsesSize: true,
+            );
+          inputSize = input.size;
           setOffset(input, Offset(0.0, maxHeight - inputSize.height));
         }
 
@@ -234,8 +261,10 @@ class _RenderLiveRoomLayout extends RenderBox
             ..layout(
               BoxConstraints.tightFor(
                 width: maxWidth,
-                height:
-                    maxHeight - chatOffsetY - inputSize.height - _kChatPadding,
+                height: math.max(
+                  0,
+                  maxHeight - chatOffsetY - inputSize.height - _kChatPadding,
+                ),
               ),
             );
           setOffset(chat, Offset(0.0, chatOffsetY));
@@ -269,9 +298,17 @@ class _RenderLiveRoomLayout extends RenderBox
         );
 
         if (!isFullScreen) {
-          final input = this.input;
-          inputSize = Size(rightWidth, _kInputHeight + padding.bottom);
-          input.layout(BoxConstraints.tight(inputSize));
+          final input = this.input
+            ..layout(
+              BoxConstraints(
+                minWidth: rightWidth,
+                maxWidth: rightWidth,
+                minHeight: _kInputHeight + padding.bottom,
+                maxHeight: maxHeight * .45,
+              ),
+              parentUsesSize: true,
+            );
+          inputSize = input.size;
           setOffset(input, Offset(playerWidth, maxHeight - inputSize.height));
         }
 
@@ -281,8 +318,10 @@ class _RenderLiveRoomLayout extends RenderBox
             ..layout(
               BoxConstraints.tightFor(
                 width: rightWidth,
-                height:
-                    maxHeight - chatOffsetY - inputSize.height - _kChatPadding,
+                height: math.max(
+                  0,
+                  maxHeight - chatOffsetY - inputSize.height - _kChatPadding,
+                ),
               ),
             );
           setOffset(chat, Offset(playerWidth, chatOffsetY));

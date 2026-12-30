@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:PiliPlus/common/motion.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/custom_height_widget.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show tabBarView;
+import 'package:PiliPlus/models/common/home_tab_type.dart';
+import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/pages/common/common_page.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/pages/mine/controller.dart';
+import 'package:PiliPlus/pages/rcmd/view.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:get/get.dart';
@@ -25,6 +30,48 @@ class _HomePageState extends CommonPageState<HomePage>
   late ColorScheme _colorScheme;
   final _homeController = Get.putOrFind(HomeController.new);
   final _mainController = Get.find<MainController>();
+  late final StreamSubscription<int> _mainSelectionSubscription;
+  late int _lastHomeTab;
+  Object _recommendationToken = Object();
+
+  void _invalidateRecommendationNavigation() {
+    _recommendationToken = Object();
+  }
+
+  void _onHomeTabChanged() {
+    final index = _homeController.tabController.index;
+    if (index != _lastHomeTab) {
+      _lastHomeTab = index;
+      _invalidateRecommendationNavigation();
+    }
+  }
+
+  Object? _currentRecommendationToken() {
+    if (_mainController.navigationBars[_mainController.selectedIndex.value] !=
+            NavigationBarType.home ||
+        _homeController.tabs[_homeController.tabController.index] !=
+            HomeTabType.rcmd) {
+      return null;
+    }
+    return _recommendationToken;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _lastHomeTab = _homeController.tabController.index;
+    _homeController.tabController.addListener(_onHomeTabChanged);
+    _mainSelectionSubscription = _mainController.selectedIndex.listen(
+      (_) => _invalidateRecommendationNavigation(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _homeController.tabController.removeListener(_onHomeTabChanged);
+    _mainSelectionSubscription.cancel();
+    super.dispose();
+  }
 
   @override
   bool get needsCorrection => _homeController.hideTopBar;
@@ -45,24 +92,22 @@ class _HomePageState extends CommonPageState<HomePage>
     if (_homeController.tabs.length > 1) {
       tabBar = Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: SizedBox(
-          height: 42,
-          width: double.infinity,
-          child: TabBar(
-            controller: _homeController.tabController,
-            tabs: _homeController.tabs.map((e) => Tab(text: e.label)).toList(),
-            isScrollable: true,
-            dividerColor: Colors.transparent,
-            dividerHeight: 0,
-            splashBorderRadius: Style.mdRadius,
-            tabAlignment: TabAlignment.center,
-            onTap: (_) {
-              feedBack();
-              if (!_homeController.tabController.indexIsChanging) {
-                _homeController.animateToTop();
-              }
-            },
-          ),
+        child: TabBar(
+          controller: _homeController.tabController,
+          tabs: _homeController.tabs
+              .map((e) => Tab(height: 40, text: e.label))
+              .toList(),
+          isScrollable: true,
+          dividerColor: Colors.transparent,
+          dividerHeight: 0,
+          splashBorderRadius: Style.mdRadius,
+          tabAlignment: TabAlignment.center,
+          onTap: (_) {
+            feedBack();
+            if (!_homeController.tabController.indexIsChanging) {
+              _homeController.animateToTop();
+            }
+          },
         ),
       );
       if (_homeController.hideTopBar &&
@@ -84,7 +129,11 @@ class _HomePageState extends CommonPageState<HomePage>
           child: onBuild(
             tabBarView(
               controller: _homeController.tabController,
-              children: _homeController.tabs.map((e) => e.page).toList(),
+              children: _homeController.tabs.map((tab) {
+                return tab == HomeTabType.rcmd
+                    ? RcmdPage(navigationToken: _currentRecommendationToken)
+                    : tab.page;
+              }).toList(),
             ),
           ),
         ),
@@ -145,48 +194,93 @@ class _HomePageState extends CommonPageState<HomePage>
   }
 
   Widget searchBar() {
-    const borderRadius = BorderRadius.all(Radius.circular(25));
     return Expanded(
-      child: SizedBox(
-        height: 44,
-        child: Material(
-          borderRadius: borderRadius,
-          color: _colorScheme.onSecondaryContainer.withValues(alpha: 0.05),
-          child: InkWell(
-            borderRadius: borderRadius,
-            splashColor: _colorScheme.primaryContainer.withValues(
-              alpha: 0.3,
-            ),
-            onTap: () => Get.toNamed(
+      child: Obx(
+        () => HomeSearchBar(
+          label: _homeController.defaultSearch.value,
+          onTap: () {
+            Get.toNamed(
               '/search',
               parameters: _homeController.enableSearchWord
                   ? {'hintText': _homeController.defaultSearch.value}
                   : null,
-            ),
-            child: Row(
-              children: [
-                const SizedBox(width: 14),
-                Icon(
-                  Icons.search_outlined,
-                  color: _colorScheme.onSecondaryContainer,
-                  semanticLabel: '搜索',
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Obx(
-                    () => Text(
-                      _homeController.defaultSearch.value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: _colorScheme.outline),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 5),
-              ],
-            ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// The compact search entry used by the real home header. Keeping it separate
+/// makes its narrow-width contract explicit without duplicating the search
+/// route or changing the controller callback.
+class HomeSearchBar extends StatelessWidget {
+  const HomeSearchBar({
+    super.key,
+    required this.label,
+    required this.onTap,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    const borderRadius = Style.searchRadius;
+    return Semantics(
+      button: true,
+      label: label.isEmpty ? '搜索' : '搜索 $label',
+      child: Material(
+        borderRadius: borderRadius,
+        color: colorScheme.onSecondaryContainer.withValues(alpha: 0.05),
+        child: InkWell(
+          borderRadius: borderRadius,
+          splashColor: colorScheme.primaryContainer.withValues(alpha: 0.3),
+          onTap: onTap,
+          child: SizedBox(
+            height: Style.searchHeight,
+            child: _HomeSearchBarContent(label: label),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _HomeSearchBarContent extends StatelessWidget {
+  const _HomeSearchBarContent({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 13),
+      child: Row(
+        children: [
+          Icon(
+            Icons.search_rounded,
+            size: 21,
+            color: colorScheme.onSecondaryContainer,
+            semanticLabel: '搜索',
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label.isEmpty ? '搜索视频、UP 主和动态' : label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: label.isEmpty
+                    ? colorScheme.outline
+                    : colorScheme.onSurface,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

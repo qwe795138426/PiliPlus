@@ -17,60 +17,36 @@
 
 import 'dart:math' as math;
 
-import 'package:PiliPlus/utils/extension/size_ext.dart';
-import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/widgets.dart';
 
-class ModalBottomSheetLayout extends SingleChildRenderObjectWidget {
-  const ModalBottomSheetLayout.width({
-    super.key,
-    required Widget super.child,
-  }) : adjustHeight = false;
-
-  const ModalBottomSheetLayout.all({
-    super.key,
-    required Widget super.child,
-  }) : adjustHeight = true;
+/// Keep a legible measure on a wide display without making the width depend
+/// on a short landscape viewport (or shrinking it when the keyboard appears).
+class ModalBottomSheetLayout extends StatelessWidget {
+  const ModalBottomSheetLayout.width({super.key, required this.child})
+    : adjustHeight = false;
+  const ModalBottomSheetLayout.all({super.key, required this.child})
+    : adjustHeight = true;
 
   final bool adjustHeight;
+  final Widget child;
 
   @override
-  RenderObject createRenderObject(BuildContext context) {
-    return _RenderModalBottomSheetLayout(adjustHeight: adjustHeight);
-  }
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final width = math.min(box.maxWidth, 640.0);
+      final height = box.maxHeight;
+      return Align(
+        alignment: Alignment.bottomCenter,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: SizedBox(
+          width: width,
+          height: adjustHeight && height.isFinite
+              ? (height < 640 && box.maxWidth > height ? height : height * .7)
+              : null,
+          child: child,
+        ),
+      );
+    },
+  );
 }
-
-class _RenderModalBottomSheetLayout extends RenderProxyBox {
-  _RenderModalBottomSheetLayout({
-    required this.adjustHeight,
-  });
-
-  final bool adjustHeight;
-
-  @override
-  void performLayout() {
-    final constraints = this.constraints;
-    final biggest = constraints.biggest;
-    final shortestSide = biggest.shortestSide;
-    final width = math.min(_kMaxWidth, shortestSide);
-    if (adjustHeight) {
-      final height = shortestSide < _kMobileWidth && !biggest.isPortrait
-          ? biggest.height
-          : biggest.height * _kHeightRatio;
-      final childSize = Size(width, height);
-      child!.layout(BoxConstraints.tight(childSize));
-      size = childSize;
-    } else {
-      size =
-          (child!..layout(
-                constraints.copyWith(maxWidth: width),
-                parentUsesSize: true,
-              ))
-              .size;
-    }
-  }
-}
-
-const _kHeightRatio = 0.7;
-const _kMaxWidth = 640.0;
-const _kMobileWidth = 640.0;

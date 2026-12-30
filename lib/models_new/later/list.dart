@@ -33,6 +33,7 @@ class LaterItemModel with MultiSelectData {
 
   Widget? get label => isCharging == true
       ? const PBadge(
+          fitCover: true,
           text: '充电专属',
           top: 6.0,
           right: 6.0,
@@ -40,18 +41,21 @@ class LaterItemModel with MultiSelectData {
         )
       : rights?.isCooperation == 1
       ? const PBadge(
+          fitCover: true,
           text: '合作',
           top: 6.0,
           right: 6.0,
         )
       : pgcLabel != null
       ? PBadge(
+          fitCover: true,
           text: pgcLabel,
           top: 6.0,
           right: 6.0,
         )
       : isPugv == true
       ? const PBadge(
+          fitCover: true,
           text: '课堂',
           top: 6.0,
           right: 6.0,
@@ -61,6 +65,7 @@ class LaterItemModel with MultiSelectData {
   Iterable<Widget> progressIndicator(ColorScheme colorScheme) sync* {
     if (progress != null && progress != 0) {
       yield PBadge(
+        fitCover: true,
         text: progress == -1
             ? '已看完'
             : '${DurationUtils.formatDuration(progress)}/${DurationUtils.formatDuration(duration)}',
@@ -80,6 +85,7 @@ class LaterItemModel with MultiSelectData {
       );
     } else if (duration! > 0) {
       yield PBadge(
+        fitCover: true,
         text: DurationUtils.formatDuration(duration),
         right: 6.0,
         bottom: 6.0,

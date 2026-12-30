@@ -121,6 +121,94 @@ void main() {
       DownloadStatus.failDownload,
     );
   });
+  for (final scenario in [
+    'complete',
+    'conflict',
+    'offset',
+    'truncated',
+    'oversized',
+    'changed',
+    'cancel',
+    'replace',
+  ]) {
+    test('multi-range 206: $scenario', () async {
+      final client = Dio();
+      addTearDown(client.close);
+      final requests = <String>[];
+      final results = <Object?>[];
+      late DownloadManager manager;
+      await File('${file.path}.resume')
+          .writeAsString(jsonEncode({'track': 'v', 'etag': null}));
+      client.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (opt, h) {
+            requests.add(opt.headers['range'] as String);
+            final n = requests.length;
+            if (n > 1) expect(opt.headers['if-range'], '"v1"');
+            final full = n == 2 && scenario == 'replace';
+            final status = full ? 200 : 206;
+            final range = switch ((n, scenario)) {
+              (1, _) => 'bytes 2-3/7',
+              (2, 'conflict') => 'bytes 4-5/8',
+              (2, 'offset') => 'bytes 3-4/7',
+              (2, _) => 'bytes 4-5/7',
+              _ => 'bytes 6-6/7',
+            };
+            final payload = switch ((n, scenario)) {
+              (1, _) => [3, 4],
+              (2, 'replace') => [9, 8, 7],
+              (2, 'truncated') => [5],
+              (2, 'oversized') => [5, 6, 7],
+              (2, _) => [5, 6],
+              _ => [7],
+            };
+            final headers = <String, List<String>>{
+              if (n == 1) 'etag': ['"v1"'],
+              if (n == 2 && scenario == 'changed') 'etag': ['"v2"'],
+              if (!full) 'content-range': [range],
+              if (full) 'content-length': ['3'],
+            };
+            h.resolve(
+              Response<ResponseBody>(
+                requestOptions: opt,
+                statusCode: status,
+                headers: Headers.fromMap(headers),
+                data: ResponseBody.fromBytes(payload, status, headers: headers),
+              ),
+            );
+          },
+        ),
+      );
+      manager = DownloadManager(
+        client: client,
+        path: file.path,
+        representation: 'v',
+        url: 'https://local.invalid/video',
+        onDone: ([e]) => results.add(e),
+        onReceiveProgress: (pos, _) {
+          if (scenario == 'cancel' && pos == 4) manager.cancel(isDelete: false);
+        },
+      );
+      await manager.task;
+      expect(results, hasLength(1));
+      expect(requests, [
+        'bytes=2-',
+        if (scenario != 'cancel') 'bytes=4-',
+        if (scenario == 'complete') 'bytes=6-',
+      ]);
+      expect(manager.status, switch (scenario) {
+        'complete' || 'replace' => DownloadStatus.completed,
+        'cancel' => DownloadStatus.pause,
+        _ => DownloadStatus.failDownload,
+      });
+      expect(await file.readAsBytes(), switch (scenario) {
+        'complete' => [1, 2, 3, 4, 5, 6, 7],
+        'replace' => [9, 8, 7],
+        'truncated' => [1, 2, 3, 4, 5],
+        _ => [1, 2, 3, 4],
+      });
+    });
+  }
   Future<void> writeEntry(String dir, int cid) async {
     final entry = BiliDownloadEntryInfo(
       isCompleted: false,

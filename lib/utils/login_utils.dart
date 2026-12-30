@@ -45,6 +45,10 @@ abstract final class LoginUtils {
   static Future<void> onLoginMain() async {
     final account = Accounts.main;
     final res = await UserHttp.userInfo();
+    if (!identical(account, Accounts.main) ||
+        (account is LoginAccount && !account.ownsSession)) {
+      return;
+    }
     if (res case Success(:final response)) {
       setWebCookie(account);
       RequestUtils.syncHistoryStatus();

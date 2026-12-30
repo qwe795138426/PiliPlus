@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/page.dart';
@@ -83,7 +84,7 @@ class _PagePanelState extends State<PagePanel> {
   }
 
   void _jumpToCurrent([_, bool anim = false]) {
-    if (!widget.showList) return;
+    if (!widget.showList || !_scrollController.hasClients) return;
     final position = _scrollController.position;
     final scrollOffset = calcPageItemOffset(
       index: _index,
@@ -140,7 +141,7 @@ class _PagePanelState extends State<PagePanel> {
   Widget build(BuildContext context) {
     final child = widget.showList
         ? SizedBox(
-            height: 45,
+            height: 48 + (MediaQuery.textScalerOf(context).scale(14) - 14) * 2,
             child: ListView.builder(
               padding: .zero,
               itemExtent: kPageItemExtent,
@@ -164,7 +165,10 @@ class _PagePanelState extends State<PagePanel> {
               child: Text(
                 ' 正在播放：${_parts[_index].part}',
                 overflow: .ellipsis,
-                style: TextStyle(fontSize: 12, color: colorScheme.outline),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -200,10 +204,12 @@ class _PagePanelState extends State<PagePanel> {
       width: kPageItemExtent,
       margin: index != _parts.length - 1 ? const .only(right: 10) : null,
       child: Material(
-        color: colorScheme.onInverseSurface,
-        borderRadius: const .all(.circular(6)),
+        color: isCurr
+            ? colorScheme.secondaryContainer
+            : colorScheme.surfaceContainerLow,
+        shape: Style.panelShape(colorScheme, selected: isCurr),
         child: InkWell(
-          borderRadius: const .all(.circular(6)),
+          borderRadius: const .all(.circular(12)),
           onTap: () {
             if (widget.onDownload case final onDownload?) {
               if (onDownload(item) && mounted) {
@@ -233,7 +239,7 @@ class _PagePanelState extends State<PagePanel> {
                     ),
                     borderRadius: const .only(
                       topLeft: .circular(2),
-                      bottomRight: .circular(6),
+                      bottomRight: .circular(12),
                     ),
                   ),
                   child: Text(
@@ -256,13 +262,13 @@ class _PagePanelState extends State<PagePanel> {
                       height: 1.1,
                       fontSize: 13,
                       color: isCurr
-                          ? colorScheme.primary
+                          ? colorScheme.onSecondaryContainer
                           : colorScheme.onSurface,
                     ),
                     strutStyle: const .new(height: 1.1, fontSize: 13),
                     TextSpan(
                       children: [
-                        if (isCurr)
+                        if (isCurr && _isCurr)
                           WidgetSpan(
                             alignment: .middle,
                             child: Padding(
@@ -279,12 +285,15 @@ class _PagePanelState extends State<PagePanel> {
                         else if (widget.cidSet?.contains(item.cid) ?? false)
                           WidgetSpan(
                             alignment: .middle,
-                            child: Icon(
-                              size: 13,
-                              color: colorScheme.secondary.withValues(
-                                alpha: .8,
+                            child: Padding(
+                              padding: const .only(right: 6),
+                              child: Icon(
+                                size: 13,
+                                color: colorScheme.secondary.withValues(
+                                  alpha: .8,
+                                ),
+                                FontAwesomeIcons.circleDown,
                               ),
-                              FontAwesomeIcons.circleDown,
                             ),
                           ),
                         TextSpan(text: item.part),

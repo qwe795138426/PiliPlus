@@ -2,9 +2,9 @@
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
-import 'package:PiliPlus/common/widgets/svg/play_icon.dart';
 import 'package:PiliPlus/models/common/badge_type.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
+import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -95,23 +95,31 @@ Widget videoSeasonWidget(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        if (video.durationText case final durationText?) ...[
-                          DecoratedBox(
-                            decoration: const BoxDecoration(
-                              color: Colors.black45,
-                              borderRadius: .all(.circular(4)),
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 8,
+                              children: [
+                                if (video.stat case final stat?) ...[
+                                  const Icon(
+                                    Icons.play_arrow_rounded,
+                                    size: 16,
+                                    color: Colors.white,
+                                  ),
+                                  Text('${NumUtils.numFormat(stat.play)}播放'),
+                                  Text('${NumUtils.numFormat(stat.danmu)}弹幕'),
+                                ],
+                              ],
                             ),
-                            child: Text(' $durationText '),
                           ),
-                          const SizedBox(width: 6),
+                        ),
+                        if (video.durationText case final durationText?) ...[
+                          const SizedBox(width: 8),
+                          Text(durationText),
                         ],
-                        if (video.stat case final stat?) ...[
-                          Text('${NumUtils.numFormat(stat.play)}播放'),
-                          const SizedBox(width: 6),
-                          Text('${NumUtils.numFormat(stat.danmu)}弹幕'),
-                        ],
-                        const Spacer(),
-                        const PlayIcon(size: 50),
                       ],
                     ),
                   ),
@@ -123,7 +131,7 @@ Widget videoSeasonWidget(
           Text(
             title,
             maxLines: isDetail ? null : 1,
-            style: const TextStyle(fontWeight: FontWeight.bold),
+            style: TextStyle(fontWeight: theme.bold),
             overflow: isDetail ? null : TextOverflow.ellipsis,
           ),
       ],

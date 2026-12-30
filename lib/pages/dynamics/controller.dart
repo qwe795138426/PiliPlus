@@ -73,9 +73,9 @@ class DynamicsController
     if (mid != -1) {
       hostMid = mid;
       try {
-        Get.find<DynamicsTabController>(
-          tag: DynamicsTabType.up.name,
-        ).onReload();
+        Get.find<DynamicsTabController>(tag: DynamicsTabType.up.name)
+          ..invalidateListRequest()
+          ..onReload();
       } catch (_) {}
     }
 

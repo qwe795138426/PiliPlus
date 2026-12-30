@@ -2,7 +2,6 @@ import 'dart:io' show Platform;
 
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/draggable_sheet/dyn.dart';
-import 'package:PiliPlus/common/widgets/marquee.dart';
 import 'package:PiliPlus/common/widgets/modal_bottom_sheet_layout.dart';
 import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
@@ -86,10 +85,10 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
   }
 
   Widget _titleBuilder() {
-    return MarqueeText(
+    return Text(
       liveController.title.value,
-      spacing: 30,
-      velocity: 30,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       strutStyle: const StrutStyle(fontSize: 15, leading: 0),
       style: const TextStyle(fontSize: 15, height: 1, color: Colors.white),
     );
@@ -111,9 +110,9 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
   }
 
   Widget _buildSubtitle() {
-    return Row(
+    return Wrap(
       spacing: 10,
-      mainAxisSize: .min,
+      runSpacing: 4,
       children: [
         if (widget.upName case final upName?)
           Text(
@@ -240,14 +239,14 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
 
   Widget _moreBtn(bool isFSOrPip, NativePlayer player) {
     return SizedBox.square(
-      dimension: 30,
+      dimension: 44,
       child: PopupMenuButton(
         iconSize: 18,
         padding: .zero,
         iconColor: Colors.white,
         itemBuilder: (context) => [
           PopupMenuItem(
-            height: 35,
+            height: 48,
             onTap: _showLiveStreamDialog,
             child: const Row(
               spacing: 8,
@@ -258,7 +257,7 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
             ),
           ),
           PopupMenuItem(
-            height: 35,
+            height: 48,
             child: const Row(
               spacing: 8,
               children: [
@@ -271,7 +270,7 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
           ),
           if (PlatformUtils.isMobile)
             PopupMenuItem(
-              height: 35,
+              height: 48,
               child: Row(
                 spacing: 8,
                 children: [
@@ -301,13 +300,14 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
     showCurrTimeIfNeeded(isFullScreen);
 
     return Padding(
-      padding: const .symmetric(horizontal: 14, vertical: 13),
+      padding: const .symmetric(horizontal: 12, vertical: 6),
       child: HeaderLayout(
         leading: isFSOrPip ? _backBtn() : null,
         title: Obx(_titleBuilder),
         subtitle: isFullScreen ? _buildSubtitle() : null,
-        actions: Row(
-          mainAxisSize: .min,
+        actions: Wrap(
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             ...timeBatteryWidgets,
             const SizedBox(width: 10),
@@ -359,7 +359,7 @@ class _LiveHeaderControlState extends State<LiveHeaderControl>
                   onTap: Get.back,
                   borderRadius: Style.bottomSheetRadius,
                   child: SizedBox(
-                    height: 35,
+                    height: 48,
                     child: Center(
                       child: Container(
                         width: 32,

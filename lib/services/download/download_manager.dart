@@ -53,8 +53,7 @@ class DownloadManager {
       onDone(error);
       return;
     } finally {
-      // Dio wraps the response stream; cancelling its listener alone does not
-      // cancel the adapter subscription on early exits (including valid 416).
+      // Also cancel pending transport work if we exit before subscribing.
       _cancelToken.cancel();
     }
     onDone();
@@ -63,6 +62,8 @@ class DownloadManager {
   void _checkCancelled() {
     if (_cancelToken.cancelError case final error?) throw error;
   }
+
+  static final _strongTag = RegExp(r'^"[\x21\x23-\x7E\x80-\xFF]*"$');
 
   Future<void> _download() async {
     final file = File(path);
@@ -76,6 +77,7 @@ class DownloadManager {
     _savedBytes = received;
     final manifest = File('$path.resume');
     String? ifRange;
+    int? previousTotal;
     bool resume = representation == null || received == 0;
     if (!resume) {
       try {
@@ -84,7 +86,12 @@ class DownloadManager {
           'track': final String track,
           'etag': final String? tag,
         }) {
-          resume = track == representation;
+          final size = previous['total'];
+          resume =
+              track == representation &&
+              (tag == null || _strongTag.hasMatch(tag)) &&
+              (size == null || (size is int && size >= received));
+          if (resume) previousTotal = size as int?;
           if (resume) ifRange = tag;
         }
       } on FileSystemException {
@@ -93,7 +100,34 @@ class DownloadManager {
         // A partial manifest must never authorize appending.
       }
     }
-    _checkCancelled();
+    while (true) {
+      _checkCancelled();
+      final next = await _downloadPart(
+        file,
+        manifest,
+        received,
+        resume,
+        ifRange,
+        previousTotal,
+      );
+      if (next == null) return;
+      // A CDN may cap each open-ended range. Continue only from a verified,
+      // strictly advancing endpoint with the same representation and total.
+      received = next.offset;
+      previousTotal = next.total;
+      ifRange = next.validator;
+      resume = true;
+    }
+  }
+
+  Future<({int offset, int total, String? validator})?> _downloadPart(
+    File file,
+    File manifest,
+    int received,
+    bool resume,
+    String? ifRange,
+    int? previousTotal,
+  ) async {
     final response = await _client.get<ResponseBody>(
       url.http2https,
       options: Options(
@@ -111,9 +145,10 @@ class DownloadManager {
     final data = response.data!;
     final encoding = response.headers.value('content-encoding');
     final tag = response.headers.value('etag');
-    final strongTag = tag != null && RegExp(r'^"[^"\r\n]*"$').hasMatch(tag)
-        ? tag
-        : null;
+    final strongTag = tag != null && _strongTag.hasMatch(tag) ? tag : null;
+    // RFC 9110 §13.1.5: a failed If-Range must ignore Range (full 200).
+    // A 206 need not repeat representation headers. Reject explicit conflicts
+    // and changes to known length even when the CDN omits the validator.
     if ((encoding != null && encoding.trim().toLowerCase() != 'identity') ||
         (response.statusCode != 200 &&
             (!resume || (ifRange != null && tag != null && tag != ifRange)))) {
@@ -123,33 +158,43 @@ class DownloadManager {
     final range = response.headers.value('content-range') ?? '';
     if (response.statusCode == 416) {
       await data.stream.listen(null).cancel();
-      if (received == 0 || range != 'bytes */$received') {
+      if (received == 0 ||
+          range != 'bytes */$received' ||
+          (previousTotal != null && previousTotal != received) ||
+          await file.length() != received) {
         throw const FormatException('Invalid unsatisfied download range');
       }
-      return;
+      return null;
     }
     final int total;
+    final int expectedEnd;
     final replace = response.statusCode == 200 && received > 0;
     if (response.statusCode == 200) {
       // The server ignored Range. Never append a whole file to a partial one.
       received = 0;
-      total = data.contentLength;
-      if (total == 0 || (replace && total < 0)) {
+      expectedEnd = total = data.contentLength;
+      if (range.isNotEmpty || total == 0 || (replace && total < 0)) {
         await data.stream.listen(null).cancel();
-        throw const FormatException('Missing or empty download length');
+        throw const FormatException('Invalid full download response');
       }
     } else {
       final match = RegExp(r'^bytes (\d+)-(\d+)/(\d+)$').firstMatch(range);
+      final last = match == null ? null : int.tryParse(match[2]!);
+      final size = match == null ? null : int.tryParse(match[3]!);
       if (match == null ||
           int.tryParse(match[1]!) != received ||
-          int.parse(match[2]!) < received ||
-          int.parse(match[2]!) + 1 != int.parse(match[3]!)) {
+          last == null ||
+          size == null ||
+          last < received ||
+          last >= size) {
         await data.stream.listen(null).cancel();
         throw const FormatException('Unexpected download range');
       }
-      total = int.parse(match[3]!);
+      total = size;
+      expectedEnd = last + 1;
       final length = data.contentLength;
-      if (length >= 0 && length != total - received) {
+      if ((previousTotal != null && previousTotal != total) ||
+          (length >= 0 && length != expectedEnd - received)) {
         await data.stream.listen(null).cancel();
         throw const FormatException('Conflicting download lengths');
       }
@@ -162,12 +207,14 @@ class DownloadManager {
     Future<void> saveIdentity() => manifest.writeAsString(
       jsonEncode({
         'track': representation,
+        if (total >= 0) 'total': total,
         'etag': strongTag ?? (replace ? null : ifRange),
       }),
       flush: true,
     );
     File? staging;
     try {
+      _streamClosing = null;
       final stream = _stream = StreamIterator<List<int>>(data.stream);
       RandomAccessFile? output;
       int? last;
@@ -176,7 +223,7 @@ class DownloadManager {
           _checkCancelled();
           final chunk = stream.current;
           if (chunk.isEmpty) continue;
-          if (total >= 0 && received + chunk.length > total) {
+          if (expectedEnd >= 0 && chunk.length > expectedEnd - received) {
             throw const FormatException('Download exceeds content length');
           }
           if (output == null) {
@@ -184,6 +231,11 @@ class DownloadManager {
               final suffix = Random.secure().nextInt(1 << 32);
               staging = await File('$path.$suffix.part')
                   .create(exclusive: true);
+            }
+            if (!replace && await file.length() != received) {
+              throw const FormatException(
+                'Partial file changed during request',
+              );
             }
             if (!replace && representation != null) await saveIdentity();
             output = await (staging ?? file).open(
@@ -212,7 +264,9 @@ class DownloadManager {
           _stream = null;
         }
       }
-      if (received == 0 || (total >= 0 && received != total)) {
+      if (received == 0 ||
+          (expectedEnd >= 0 && received != expectedEnd) ||
+          (staging == null && await file.length() != received)) {
         throw const FormatException('Incomplete download');
       }
       if (staging != null) {
@@ -232,6 +286,14 @@ class DownloadManager {
         _savedBytes = received;
         if (representation != null) await saveIdentity();
       }
+      if (received < total) {
+        return (
+          offset: received,
+          total: total,
+          validator: strongTag ?? ifRange,
+        );
+      }
+      return null;
     } finally {
       try {
         await staging?.delete();

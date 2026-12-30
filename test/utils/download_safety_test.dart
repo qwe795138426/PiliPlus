@@ -8,6 +8,7 @@ import 'package:PiliPlus/services/download/download_manager.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 
 class _Response {
@@ -166,6 +167,23 @@ class _Service extends DownloadService {
   final starts = <int>[];
   final tracks = <_Response>[];
   final secondPair = Completer<void>();
+  final firstPair = Completer<void>();
+  final blocked = Completer<void>();
+  final unblock = Completer<bool>();
+  bool blockDanmaku = false;
+  bool blockMedia = false;
+
+  @override
+  Future<bool> downloadDanmaku({
+    required BiliDownloadEntryInfo entry,
+    bool isUpdate = false,
+  }) {
+    if (blockDanmaku && !blocked.isCompleted) {
+      blocked.complete();
+      return unblock.future;
+    }
+    return super.downloadDanmaku(entry: entry, isUpdate: isUpdate);
+  }
 
   BiliDownloadEntryInfo enqueue(int cid, {int page = 1}) {
     final entry =
@@ -201,6 +219,10 @@ class _Service extends DownloadService {
     BiliDownloadEntryInfo entry,
   ) async {
     starts.add(entry.cid);
+    if (blockMedia && !blocked.isCompleted) {
+      blocked.complete();
+      await unblock.future;
+    }
     Type2File track(String name) => Type2File(
       id: name == 'audio' ? audioId : 1,
       baseUrl: 'https://example.invalid/${entry.cid}/$name?sig=$signature',
@@ -210,6 +232,7 @@ class _Service extends DownloadService {
       md5: '',
       noRexcode: false,
     );
+    if (entry.audioOnly) return Type2(video: [track('audio')]);
     return Type2(video: [track('video')], audio: [track('audio')]);
   }
 
@@ -223,6 +246,7 @@ class _Service extends DownloadService {
   }) {
     final response = _Response();
     tracks.add(response);
+    if (tracks.length == 2) firstPair.complete();
     if (tracks.length == 4) secondPair.complete();
     return response.start(
       representation: representation,
@@ -264,6 +288,40 @@ void main() {
     expect(file.readAsBytesSync(), bytes);
     expect(root.listSync().single.path, file.path);
   }
+
+  test('media failure logs its stage without signed URL or stack', () async {
+    final service = _Service()..blockMedia = true;
+    final entry = service.enqueue(31)..audioOnly = true;
+    final pending = service.queueDownload(entry);
+    await service.blocked.future.timeout(const Duration(seconds: 3));
+    final messages = <String>[];
+    final previous = debugPrint;
+    debugPrint = (message, {wrapWidth}) => messages.add(message ?? '');
+    try {
+      service.unblock.completeError(
+        StateError('https://example.invalid/video?sig=fixture-private'),
+        StackTrace.fromString('fixture-private-stack'),
+      );
+      await pending.timeout(const Duration(seconds: 3));
+    } finally {
+      debugPrint = previous;
+    }
+    expect(entry.status, DownloadStatus.failPlayUrl);
+    expect(service.starts, [31]);
+    expect(service.tracks, isEmpty);
+    expect(messages, contains('Media start failed: StateError'));
+    expect(messages.join(), isNot(contains('fixture-private')));
+  });
+
+  test('audio-only queue skips danmaku and starts just one track', () async {
+    final service = _Service()..blockDanmaku = true;
+    final entry = service.enqueue(22)..audioOnly = true;
+    await service.queueDownload(entry).timeout(const Duration(seconds: 3));
+    expect(service.blocked.isCompleted, isFalse);
+    expect(service.tracks, hasLength(1));
+    expect(service.tracks.single.manager.url, contains('/22/audio'));
+    await service.cancelDownload(isDelete: true, downloadNext: false);
+  });
 
   test(
     'replacement remains private until EOF, then commits exact bytes',
@@ -372,6 +430,79 @@ void main() {
       isEmpty,
     );
   }
+
+  for (final delete in [false, true]) {
+    test(
+      'blocked danmaku: ${delete ? "delete" : "pause"} advances before late result',
+      () async {
+        final service = _Service()..blockDanmaku = true;
+        final first = service.enqueue(1);
+        final next = service.enqueue(2);
+        final old = service.queueDownload(first);
+        await service.blocked.future;
+        await service
+            .cancelDownload(isDelete: delete)
+            .timeout(const Duration(seconds: 2));
+        await service.firstPair.future.timeout(const Duration(seconds: 2));
+        expect(service.curDownload.value, same(next));
+        expect(service.unblock.isCompleted, isFalse);
+        service.unblock.complete(true);
+        await old;
+        expect(service.starts, [2]);
+        expect(service.tracks, hasLength(2));
+        expect(service.curDownload.value, same(next));
+        expect(Directory(first.entryDirPath).existsSync(), !delete);
+        if (!delete) expect(first.status, DownloadStatus.pause);
+        await service.cancelDownload(isDelete: true, downloadNext: false);
+      },
+    );
+  }
+
+  for (final fail in [false, true]) {
+    test(
+      'late media ${fail ? "error" : "success"} cannot touch same-entry retry',
+      () async {
+        final service = _Service()..blockMedia = true;
+        final first = service.enqueue(1);
+        final old = service.queueDownload(first);
+        await service.blocked.future;
+        await service
+            .cancelDownload(isDelete: false, downloadNext: false)
+            .timeout(const Duration(seconds: 2));
+        expect(service.tracks, isEmpty);
+        await service.queueDownload(first);
+        await Future.wait(service.tracks.map((t) => t.listening.future));
+        if (fail) {
+          service.unblock.completeError(StateError('stale'));
+        } else {
+          service.unblock.complete(true);
+        }
+        await old;
+        expect(service.tracks, hasLength(2));
+        expect(service.tracks.every((t) => !t.cancelled.isCompleted), isTrue);
+        expect(first.status, DownloadStatus.downloading);
+        await service.cancelDownload(isDelete: true, downloadNext: false);
+      },
+    );
+  }
+
+  test(
+    'delete page while resolving does not recreate directory on success',
+    () async {
+      final service = _Service()..blockMedia = true;
+      final entry = service.enqueue(1);
+      final old = service.queueDownload(entry);
+      await service.blocked.future;
+      await service
+          .deletePage(pageDirPath: entry.pageDirPath)
+          .timeout(const Duration(seconds: 2));
+      service.unblock.complete(true);
+      await old;
+      expect(service.tracks, isEmpty);
+      expect(service.curDownload.value, isNull);
+      expect(Directory(entry.pageDirPath).existsSync(), isFalse);
+    },
+  );
 
   test('service keys track codec and audio separately, not CDN signatures; failed retries retain index', () async {
     final service = _Service();

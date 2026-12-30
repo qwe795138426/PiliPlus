@@ -49,7 +49,7 @@ abstract final class Accounts {
   }
 
   static Future<void> clear() async {
-    await account.clear();
+    await LoginAccount.retireDuring(account.values, account.clear);
     for (int i = 0; i < AccountType.values.length; i++) {
       accountMode[i] = AnonymousAccount();
     }
@@ -60,7 +60,7 @@ abstract final class Accounts {
   static Future<void> deleteAll(Set<Account> accounts) async {
     final isLoginMain = Accounts.main.isLogin;
     for (int i = 0; i < AccountType.values.length; i++) {
-      if (accounts.contains(accountMode[i])) {
+      if (accounts.any((a) => identical(a, accountMode[i]))) {
         accountMode[i] = AnonymousAccount();
       }
     }
@@ -71,6 +71,7 @@ abstract final class Accounts {
   }
 
   static Future<void> set(AccountType key, Account account) async {
+    if (account is LoginAccount && !account.ownsSession) return;
     final oldAccount = accountMode[key.index]..type.remove(key);
     accountMode[key.index] = account..type.add(key);
     await Future.wait([?account.onChange(), ?oldAccount.onChange()]);
@@ -94,11 +95,29 @@ abstract final class Accounts {
     return accountMode[key.index];
   }
 
+  static Future<void> replaceLogins(Map<String, LoginAccount> next) async {
+    final old = [
+      for (final key in next.keys)
+        if (account.get(key) case final previous?) previous,
+    ];
+    await LoginAccount.retireDuring(old, () => account.putAll(next));
+    // Import may intentionally omit a previously assigned role. Re-login
+    // carries those roles over. Never leave a retired instance selected.
+    for (final role in AccountType.values) {
+      final current = accountMode[role.index];
+      if (!old.any((a) => identical(a, current))) continue;
+      final saved = account.get(current.mid.toString());
+      accountMode[role.index] = saved != null && saved.type.contains(role)
+          ? saved
+          : AnonymousAccount();
+    }
+  }
+
   static Future<void> importJsonAccount(Map<String, dynamic> json) async {
     final res = json.map(
       (key, value) => MapEntry(key, LoginAccount.fromJson(value)),
     );
-    await Accounts.account.putAll(res);
+    await replaceLogins(res);
     await Accounts.refresh();
     MineController.anonymity.value = !Accounts.heartbeat.isLogin;
     if (Accounts.main.isLogin) {

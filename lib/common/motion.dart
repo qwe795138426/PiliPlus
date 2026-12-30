@@ -11,6 +11,11 @@ abstract final class AppMotion {
       ? AnimationStyle.noAnimation
       : const AnimationStyle(duration: reveal, reverseDuration: feedback);
 
+  static AnimationStyle dialog(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context)
+      ? AnimationStyle.noAnimation
+      : const AnimationStyle(duration: feedback, reverseDuration: exit);
+
   static Duration duration(BuildContext context, Duration normal) =>
       MediaQuery.disableAnimationsOf(context) ? Duration.zero : normal;
 }

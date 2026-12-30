@@ -1,29 +1,31 @@
-import 'package:get/get.dart';
+import 'package:PiliPlus/common/motion.dart';
+import 'package:PiliPlus/common/style.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<bool> showConfirmDialog({
   required BuildContext context,
   required Widget title,
   Widget? content,
-  // @Deprecated('use `bool result = await showConfirmDialog()` instead')
   VoidCallback? onConfirm,
 }) async {
   return await showDialog<bool>(
         context: context,
+        animationStyle: AppMotion.dialog(context),
         builder: (context) => AlertDialog(
+          scrollable: true,
           title: title,
           content: content,
           actions: [
             TextButton(
-              onPressed: Get.back,
-              child: Text(
-                '取消',
-                style: TextStyle(color: ColorScheme.of(context).outline),
+              onPressed: () => Navigator.pop(context),
+              style: TextButton.styleFrom(
+                foregroundColor: ColorScheme.of(context).onSurfaceVariant,
               ),
+              child: const Text('取消'),
             ),
-            TextButton(
+            FilledButton(
               onPressed: () {
-                Get.back(result: true);
+                Navigator.pop(context, true);
                 onConfirm?.call();
               },
               child: const Text('确认'),
@@ -34,26 +36,6 @@ Future<bool> showConfirmDialog({
       false;
 }
 
-Widget _statusItem({
-  required bool enabled,
-  required String text,
-  required VoidCallback onTap,
-}) {
-  return ListTile(
-    dense: true,
-    enabled: enabled,
-    title: Padding(
-      padding: const EdgeInsets.only(left: 10),
-      child: Text(
-        '标记为 $text',
-        style: const TextStyle(fontSize: 14),
-      ),
-    ),
-    trailing: !enabled ? const Icon(size: 22, Icons.check) : null,
-    onTap: onTap,
-  );
-}
-
 void showPgcFollowDialog({
   required BuildContext context,
   required String type,
@@ -62,39 +44,33 @@ void showPgcFollowDialog({
 }) {
   showDialog(
     context: context,
-    builder: (context) => SimpleDialog(
-      clipBehavior: Clip.hardEdge,
-      contentPadding: const EdgeInsets.symmetric(vertical: 12),
-      children: [
-        ...const [
-          (followStatus: 3, title: '看过'),
-          (followStatus: 2, title: '在看'),
-          (followStatus: 1, title: '想看'),
-        ].map(
-          (item) => _statusItem(
-            enabled: followStatus != item.followStatus,
-            text: item.title,
-            onTap: () {
-              Get.back();
-              onUpdateStatus(item.followStatus);
-            },
-          ),
-        ),
-        ListTile(
-          dense: true,
-          title: Padding(
-            padding: const EdgeInsets.only(left: 10),
-            child: Text(
-              '取消$type',
-              style: const TextStyle(fontSize: 14),
+    animationStyle: AppMotion.dialog(context),
+    builder: (context) {
+      final c = ColorScheme.of(context);
+      void update(int status) {
+        Navigator.pop(context);
+        onUpdateStatus(status);
+      }
+
+      return SimpleDialog(
+        clipBehavior: .hardEdge,
+        contentPadding: const .all(Style.cardSpace),
+        children: [
+          for (final (status, title) in const [(3, '看过'), (2, '在看'), (1, '想看')])
+            ListTile(
+              shape: const RoundedRectangleBorder(borderRadius: Style.mdRadius),
+              selected: status == followStatus,
+              selectedTileColor: c.primaryContainer,
+              selectedColor: c.onPrimaryContainer,
+              title: Text('标记为$title'),
+              trailing: status == followStatus
+                  ? const Icon(Icons.check_rounded)
+                  : null,
+              onTap: status == followStatus ? null : () => update(status),
             ),
-          ),
-          onTap: () {
-            Get.back();
-            onUpdateStatus(-1);
-          },
-        ),
-      ],
-    ),
+          ListTile(title: Text('取消$type'), onTap: () => update(-1)),
+        ],
+      );
+    },
   );
 }

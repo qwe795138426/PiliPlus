@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/dyn_content.dart';
@@ -29,12 +30,16 @@ Widget forwardPanel(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _forwardAuthor(
-          theme: theme,
-          moduleAuthor: orig.modules.moduleAuthor!,
-          isSave: isSave,
+        // Keep the quote full width even when the byline fits in one run.
+        SizedBox(
+          width: double.infinity,
+          child: _forwardAuthor(
+            theme: theme,
+            moduleAuthor: orig.modules.moduleAuthor!,
+            isSave: isSave,
+          ),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: Style.compactSpace),
         ...dynContent(
           context,
           theme: theme,
@@ -48,8 +53,10 @@ Widget forwardPanel(
   }
 
   child = Container(
-    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
-    color: theme.dividerColor.withValues(alpha: 0.08),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    color: isDetail || isSave
+        ? theme.dividerColor.withValues(alpha: 0.08)
+        : theme.colorScheme.onSurface.withValues(alpha: 0.045),
     child: child,
   );
 
@@ -108,18 +115,29 @@ Widget _forwardAuthor({
   required bool isSave,
 }) {
   final isNormalAuth = moduleAuthor.type == 'AUTHOR_TYPE_NORMAL';
-  return Row(
+  final author = Text(
+    '${isNormalAuth ? '@' : ''}${moduleAuthor.name}',
+    style: TextStyle(color: theme.colorScheme.primary),
+  );
+  return Wrap(
+    spacing: Style.cardSpace,
+    runSpacing: Style.compactSpace,
+    crossAxisAlignment: .center,
     children: [
-      GestureDetector(
-        onTap: isNormalAuth
-            ? () => Get.toNamed('/member?mid=${moduleAuthor.mid}')
-            : null,
-        child: Text(
-          '${isNormalAuth ? '@' : ''}${moduleAuthor.name}',
-          style: TextStyle(color: theme.colorScheme.primary),
-        ),
-      ),
-      const SizedBox(width: 6),
+      if (isNormalAuth)
+        InkWell(
+          borderRadius: Style.mdRadius,
+          onTap: () => Get.toNamed('/member?mid=${moduleAuthor.mid}'),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: Style.actionExtent,
+              minHeight: Style.actionExtent,
+            ),
+            child: Center(widthFactor: 1, heightFactor: 1, child: author),
+          ),
+        )
+      else
+        author,
       Text(
         isSave
             ? DateFormatUtils.format(
@@ -128,7 +146,7 @@ Widget _forwardAuthor({
               )
             : DateFormatUtils.dateFormat(moduleAuthor.pubTs),
         style: TextStyle(
-          color: theme.colorScheme.outline,
+          color: theme.colorScheme.onSurfaceVariant,
           fontSize: theme.textTheme.labelSmall!.fontSize,
         ),
       ),

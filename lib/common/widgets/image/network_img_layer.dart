@@ -22,6 +22,8 @@ class NetworkImgLayer extends StatelessWidget {
     this.fit = .cover,
     this.alignment = .center,
     this.isCacheWidth = true,
+    this.color,
+    this.colorBlendMode,
     this.videoCover = false,
     this.fadeOutDuration = const Duration(milliseconds: 120),
   });
@@ -37,6 +39,8 @@ class NetworkImgLayer extends StatelessWidget {
     this.fit = .cover,
     this.alignment = .center,
     this.isCacheWidth = true,
+    this.color,
+    this.colorBlendMode,
     this.videoCover = false,
     this.fadeOutDuration = const Duration(milliseconds: 120),
   }) : width = null,
@@ -53,6 +57,8 @@ class NetworkImgLayer extends StatelessWidget {
   final BoxFit fit;
   final Alignment alignment;
   final bool isCacheWidth;
+  final Color? color;
+  final BlendMode? colorBlendMode;
   final bool videoCover;
   final Duration fadeOutDuration;
 
@@ -102,8 +108,8 @@ class NetworkImgLayer extends StatelessWidget {
             : _placeholder(context, isEmote: isEmote, isAvatar: isAvatar),
         errorBuilder: (_, _, _) =>
             _placeholder(context, isEmote: isEmote, isAvatar: isAvatar),
-        colorBlendMode: reduce ? .modulate : null,
-        color: reduce ? reduceLuxColor : null,
+        colorBlendMode: colorBlendMode ?? (reduce ? .modulate : null),
+        color: color ?? (reduce ? reduceLuxColor : null),
       );
       // The adaptive image provider derives its decode size from the local DPR.
       if (mode == VideoCoverMode.normal ||

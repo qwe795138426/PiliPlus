@@ -1,4 +1,4 @@
-import 'package:PiliPlus/common/style.dart';
+import 'package:PiliPlus/common/widgets/video_card/horizontal_layout.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/select_mask.dart';
 import 'package:PiliPlus/http/search.dart';
@@ -52,39 +52,28 @@ class HistoryItem extends StatelessWidget {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: Style.safeSpace,
-                vertical: 5,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            VideoCardHLayout(
+              cover: Stack(
+                fit: StackFit.expand,
+                clipBehavior: Clip.none,
                 children: [
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      NetworkImgLayer(
-                        width: 160,
-                        height: 100,
-                        src: item.cover?.isNotEmpty == true
-                            ? item.cover
-                            : item.covers?.firstOrNull ?? '',
-                      ),
-                      ?item.label,
-                      if (hasDuration)
-                        ...item.progressIndicator(theme.colorScheme),
-                      Positioned.fill(
-                        child: selectMask(
-                          theme.colorScheme,
-                          item.checked,
-                        ),
-                      ),
-                    ],
+                  NetworkImgLayer.adaptive(
+                    src: item.cover?.isNotEmpty == true
+                        ? item.cover
+                        : item.covers?.firstOrNull ?? '',
                   ),
-                  const SizedBox(width: 10),
-                  content(theme),
+                  ?item.label,
+                  if (hasDuration) ...item.progressIndicator(theme.colorScheme),
+                  Positioned.fill(
+                    child: selectMask(
+                      theme.colorScheme,
+                      item.checked,
+                    ),
+                  ),
                 ],
               ),
+
+              details: content(theme),
             ),
             Positioned(
               right: 12,
@@ -158,52 +147,60 @@ class HistoryItem extends StatelessWidget {
   }
 
   Widget content(ThemeData theme) {
-    return Expanded(
-      child: Column(
-        spacing: 2,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    final episode =
+        item.history.business == 'pgc' && item.showTitle?.isNotEmpty == true;
+    return Column(
+      spacing: 2,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          item.title!,
+          style: TextStyle(
+            fontSize: theme.textTheme.bodyMedium!.fontSize,
+            height: 1.42,
+            letterSpacing: 0.3,
+          ),
+          maxLines: (item.videos ?? 1) > 1 || episode ? 1 : 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        if (episode)
           Text(
-            item.title!,
+            item.showTitle!,
             style: TextStyle(
-              fontSize: theme.textTheme.bodyMedium!.fontSize,
-              height: 1.42,
-              letterSpacing: 0.3,
+              fontSize: 13,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
-            maxLines: item.videos! > 1 ? 1 : 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          if (item.history.business == 'pgc' &&
-              item.showTitle?.isNotEmpty == true)
-            Text(
-              item.showTitle!,
-              style: TextStyle(
-                fontSize: 13,
-                color: theme.colorScheme.outline,
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          const Spacer(),
-          if (item.authorName?.isNotEmpty == true)
-            Text(
-              item.authorName!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: theme.textTheme.labelMedium!.fontSize,
-                color: theme.colorScheme.outline,
-              ),
-            ),
+        const Spacer(),
+        if (item.authorName?.isNotEmpty == true)
           Text(
-            DateFormatUtils.chatFormat(item.viewAt!, isHistory: true),
+            item.authorName!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: theme.textTheme.labelMedium!.fontSize,
-              color: theme.colorScheme.outline,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-        ],
-      ),
+        Padding(
+          padding: const EdgeInsets.only(right: 32),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              DateFormatUtils.chatFormat(item.viewAt!, isHistory: true),
+              maxLines: 1,
+              overflow: .ellipsis,
+              style: TextStyle(
+                fontSize: theme.textTheme.labelMedium!.fontSize,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -254,7 +251,7 @@ Future<void> onPushHistory(HistoryItemModel item) async {
     }
     if (cid != null) {
       // TODO: dimension
-      PageUtils.toVideoPage(
+      await PageUtils.toVideoPage(
         aid: aid,
         bvid: bvid,
         cid: cid,

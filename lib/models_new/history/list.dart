@@ -29,6 +29,7 @@ class HistoryItemModel with MultiSelectData {
 
   Widget? get label => isFav == 1
       ? const PBadge(
+          fitCover: true,
           text: '已收藏',
           top: 6.0,
           right: 6.0,
@@ -36,6 +37,7 @@ class HistoryItemModel with MultiSelectData {
         )
       : badge?.isNotEmpty == true
       ? PBadge(
+          fitCover: true,
           text: badge,
           top: 6.0,
           right: 6.0,
@@ -47,6 +49,7 @@ class HistoryItemModel with MultiSelectData {
 
   Iterable<Widget> progressIndicator(ColorScheme colorScheme) sync* {
     yield PBadge(
+      fitCover: true,
       text: progress == -1
           ? '已看完'
           : '${DurationUtils.formatDuration(progress)}/${DurationUtils.formatDuration(duration)}',
@@ -74,7 +77,10 @@ class HistoryItemModel with MultiSelectData {
   /// The history API uses `-1` to indicate that the video has been fully watched.
   /// When reopened, playback should start from the beginning to avoid resuming from
   /// the last playback position associated with the video streaming account.
+  late bool _isProgressStale = false;
   int? get playbackProgress {
+    if (_isProgressStale) return null;
+    _isProgressStale = true;
     final progress = this.progress;
     if (progress == null) return null;
     return progress == -1 ? 0 : progress * Duration.millisecondsPerSecond;

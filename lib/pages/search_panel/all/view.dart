@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/models/search/search_esports.dart';
 import 'package:PiliPlus/pages/search_panel/all/controller.dart';
@@ -50,37 +51,48 @@ class _SearchAllPanelState
 
   @override
   Widget buildList(List<SearchVideoItemModel> list) {
+    final groups = <Widget>[
+      if (controller.searchEsports != null) ...[
+        _buildEsports(controller.searchEsports!),
+        SliverToBoxAdapter(
+          child: Divider(
+            height: 14,
+            color: colorScheme.outline.withValues(alpha: 0.1),
+          ),
+        ),
+      ],
+      ...?controller.searchActivity?.map((e) {
+        return SliverToBoxAdapter(
+          child: SearchActivityItem(item: e),
+        );
+      }),
+      ...?controller.searchUser?.map((e) {
+        return SliverToBoxAdapter(
+          child: SearchAllUserItem(item: e),
+        );
+      }),
+      if (controller.searchMedia != null) ...[
+        _buildPgc(controller.searchMedia!),
+        SliverToBoxAdapter(
+          child: Divider(
+            height: 14,
+            color: colorScheme.outline.withValues(alpha: 0.1),
+          ),
+        ),
+      ],
+    ];
+    final videos = super.buildList(list);
+    if (groups.isEmpty) return videos;
+    // Activity, author and PGC items already include 12 dp internally.
+    final extra =
+        Style.pageInset(MediaQuery.sizeOf(context).width) - Style.safeSpace;
     return SliverMainAxisGroup(
       slivers: [
-        if (controller.searchEsports != null) ...[
-          _buildEsports(controller.searchEsports!),
-          SliverToBoxAdapter(
-            child: Divider(
-              height: 14,
-              color: colorScheme.outline.withValues(alpha: 0.1),
-            ),
-          ),
-        ],
-        ...?controller.searchActivity?.map((e) {
-          return SliverToBoxAdapter(
-            child: SearchActivityItem(item: e),
-          );
-        }),
-        ...?controller.searchUser?.map((e) {
-          return SliverToBoxAdapter(
-            child: SearchAllUserItem(item: e),
-          );
-        }),
-        if (controller.searchMedia != null) ...[
-          _buildPgc(controller.searchMedia!),
-          SliverToBoxAdapter(
-            child: Divider(
-              height: 14,
-              color: colorScheme.outline.withValues(alpha: 0.1),
-            ),
-          ),
-        ],
-        super.buildList(list),
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: extra),
+          sliver: SliverMainAxisGroup(slivers: groups),
+        ),
+        videos,
       ],
     );
   }

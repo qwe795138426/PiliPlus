@@ -33,8 +33,8 @@ class SearchAllController extends SearchVideoController with SearchVideoMixin {
 
   void _computeActualSearchType() {
     if (order.isNotEmpty ||
-        videoDurationType != .all ||
-        videoZoneType != .all ||
+        (videoDurationType != null && videoDurationType != .all) ||
+        (videoZoneType != null && videoZoneType != .all) ||
         pubBegin != null ||
         pubEnd != null) {
       searchType_ = .video;
@@ -44,12 +44,15 @@ class SearchAllController extends SearchVideoController with SearchVideoMixin {
   }
 
   @override
-  Future<void> onRefresh() {
-    _computeActualSearchType();
-    searchUser = null;
-    searchMedia = null;
-    searchActivity = null;
-    searchEsports = null;
-    return super.onRefresh();
+  Future<LoadingState<SearchVideoData>> customGetData() {
+    // Prepare mixed results only after the list admits a new first page.
+    if (page == 1) {
+      _computeActualSearchType();
+      searchUser = null;
+      searchMedia = null;
+      searchActivity = null;
+      searchEsports = null;
+    }
+    return super.customGetData();
   }
 }

@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/avatars.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -12,6 +13,8 @@ import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 class DynamicPanel extends StatelessWidget {
+  static Color feedBackground(ColorScheme colors) => colors.surface;
+
   final DynamicItemModel item;
   final bool isDetail;
   final ValueChanged<Object>? onRemove;
@@ -60,8 +63,14 @@ class DynamicPanel extends StatelessWidget {
 
     void showMore() => _imageSaveDialog(context, authorWidget.morePanel);
 
+    final colors = theme.colorScheme;
+    final inFeed = !isDetail && !isSave;
     final child = Material(
-      type: MaterialType.transparency,
+      color: inFeed ? colors.surfaceContainer : colors.surfaceContainerLow,
+      shape: inFeed
+          ? Style.panelShape(colors)
+          : const RoundedRectangleBorder(borderRadius: Style.mdRadius),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap:
             isDetail &&
@@ -111,7 +120,9 @@ class DynamicPanel extends StatelessWidget {
               if (item.modules.moduleFold case final moduleFold?) ...[
                 Divider(
                   height: 1,
-                  color: theme.dividerColor.withValues(alpha: 0.1),
+                  indent: 12,
+                  endIndent: 12,
+                  color: colors.outlineVariant.withValues(alpha: 0.55),
                 ),
                 _buildFoldItem(theme, moduleFold),
               ],
@@ -124,19 +135,12 @@ class DynamicPanel extends StatelessWidget {
     if (isSave || (isDetail && !isDetailPortraitW)) {
       return child;
     }
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            width: 8,
-            color: theme.dividerColor.withValues(alpha: 0.05),
-          ),
-        ),
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: inFeed ? Style.cardSpace : Style.safeSpace,
+        vertical: Style.compactSpace,
       ),
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: child,
-      ),
+      child: child,
     );
   }
 
@@ -211,7 +215,7 @@ class DynamicPanel extends StatelessWidget {
       style: TextStyle(
         height: 1,
         fontSize: 13,
-        color: theme.colorScheme.outline,
+        color: theme.colorScheme.onSurfaceVariant,
       ),
       strutStyle: const StrutStyle(
         height: 1,
@@ -226,7 +230,7 @@ class DynamicPanel extends StatelessWidget {
             child: Icon(
               size: 19,
               Icons.keyboard_arrow_down,
-              color: theme.colorScheme.outline,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ],

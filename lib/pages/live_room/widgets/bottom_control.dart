@@ -6,6 +6,7 @@ import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/video_fit_type.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/common_btn.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/play_pause_btn.dart';
+import 'package:PiliPlus/plugin/pl_player/widgets/player_control_bar.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
@@ -46,14 +47,14 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
   Widget build(BuildContext context) {
     final isFullScreen = plPlayerController.isFullScreen.value;
     return Padding(
-      padding: const .symmetric(horizontal: 14, vertical: 13),
+      padding: const .symmetric(horizontal: 12, vertical: 6),
       child: Material(
         type: .transparency,
-        child: Row(
+        child: PlayerControlBar(
           children: [
             PlayOrPauseButton(plPlayerController: plPlayerController),
             ComBtn(
-              height: 30,
+              height: 44,
               tooltip: '刷新',
               icon: const Icon(
                 Icons.refresh,
@@ -62,9 +63,8 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
               ),
               onTap: widget.onRefresh,
             ),
-            const Spacer(),
             ComBtn(
-              height: 30,
+              height: 44,
               tooltip: '屏蔽',
               icon: const Icon(
                 size: 18,
@@ -85,13 +85,12 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
                 }
               },
             ),
-            const SizedBox(width: 3),
             Obx(
               () {
                 final enableShowLiveDanmaku =
                     plPlayerController.enableShowLiveDanmaku.value;
                 return ComBtn(
-                  height: 30,
+                  height: 44,
                   tooltip: "${enableShowLiveDanmaku ? '关闭' : '开启'}弹幕",
                   icon: enableShowLiveDanmaku
                       ? const Icon(
@@ -118,7 +117,7 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
               },
             ),
             ComBtn(
-              height: 30,
+              height: 44,
               tooltip: '弹幕设置',
               icon: const Icon(
                 size: 18,
@@ -131,12 +130,12 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
               () => PopupMenuButton<VideoFitType>(
                 tooltip: '画面比例',
                 initialValue: plPlayerController.videoFit.value,
-                color: Colors.black.withValues(alpha: 0.8),
+                color: const Color(0xF01C1C1C),
                 itemBuilder: (context) {
                   return VideoFitType.values
                       .map(
                         (boxFit) => PopupMenuItem<VideoFitType>(
-                          height: 35,
+                          height: 48,
                           padding: const EdgeInsets.only(left: 30),
                           value: boxFit,
                           onTap: () =>
@@ -153,7 +152,10 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
                       .toList();
                 },
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 12,
+                  ),
                   child: Text(
                     plPlayerController.videoFit.value.desc,
                     style: const TextStyle(color: Colors.white, fontSize: 13),
@@ -172,12 +174,12 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
                   padding: .zero,
                   initialValue: quality,
                   onSelected: liveRoomCtr.changeQn,
-                  color: Colors.black.withValues(alpha: 0.8),
+                  color: const Color(0xF01C1C1C),
                   itemBuilder: (context) {
                     return liveRoomCtr.acceptQnList
                         .map(
                           (e) => PopupMenuItem<LiveQuality>(
-                            height: 35,
+                            height: 48,
                             padding: const EdgeInsets.only(left: 30),
                             value: e,
                             child: Text(
@@ -192,7 +194,10 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
                         .toList();
                   },
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
                     child: Text(
                       quality.desc,
                       style: const TextStyle(color: Colors.white, fontSize: 13),
@@ -203,7 +208,7 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
             ),
             if (!plPlayerController.isDesktopPip)
               ComBtn(
-                height: 30,
+                height: 44,
                 tooltip: isFullScreen ? '退出全屏' : '全屏',
                 icon: isFullScreen
                     ? const Icon(
@@ -218,6 +223,7 @@ class _BottomControlState extends State<BottomControl> with HeaderMixin {
                       ),
                 onTap: () =>
                     plPlayerController.triggerFullScreen(status: !isFullScreen),
+                secondaryActionLabel: isFullScreen ? '退出应用内全屏' : '应用内全屏',
                 onSecondaryTap: () => plPlayerController.triggerFullScreen(
                   status: !isFullScreen,
                   inAppFullScreen: true,

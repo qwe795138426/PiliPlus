@@ -30,6 +30,11 @@ class _Replies extends ReplyController<MainListReply> with DafeiyuFilterMixin {
   @override
   int get sourceId => oid;
   final requests = <Completer<LoadingState<MainListReply>>>[];
+  final top = Completer<LoadingState<void>>();
+  @override
+  Future<LoadingState<void>> requestTop(ReplyInfo item, Object oid, int type) =>
+      top.future;
+  final offsets = <String?>[];
   final avatar = Completer<double?>();
   int avatarRequests = 0;
   @override
@@ -40,6 +45,7 @@ class _Replies extends ReplyController<MainListReply> with DafeiyuFilterMixin {
 
   @override
   Future<LoadingState<MainListReply>> customGetData() {
+    offsets.add(nextOffset);
     final request = Completer<LoadingState<MainListReply>>();
     requests.add(request);
     return request.future;
@@ -137,6 +143,53 @@ void main() {
       SettingBoxKey.danmakuSkipType: SkipType.skipOnce.name,
     });
   });
+
+  for (final loading in [false, true]) {
+    test('late top result ignored after reload (loading: $loading)', () async {
+      final replies = _Replies();
+      addTearDown(replies.onClose);
+      final target = comment(7);
+      replies.loadingState.value = Success([comment(1), target]);
+      final pin = replies.onToggleTop(target, 1, 1, 1);
+      final refresh = replies.onReload();
+      final replacement = [comment(2), comment(3)];
+      if (!loading) {
+        replies.requests.single.complete(page(replacement));
+        await refresh;
+      }
+      replies.top.complete(const Success(null));
+      await pin;
+      expect(target.replyControl.isUpTop, isFalse);
+      if (loading) {
+        expect(replies.loadingState.value, isA<Loading>());
+        replies.requests.single.complete(page(replacement));
+        await refresh;
+      }
+      expect(replies.loadingState.value.data, replacement);
+    });
+  }
+
+  test(
+    'pull refresh supersedes page load and discards stale offset and items',
+    () async {
+      final replies = _Replies()
+        ..nextOffset = 'old'
+        ..page = 2;
+      addTearDown(replies.onClose);
+      replies.loadingState.value = Success([comment(1)]);
+      final more = replies.onLoadMore();
+      final refresh = replies.onRefresh();
+      expect(replies.offsets, ['old', null]);
+      final fresh = comment(8);
+      replies.requests.last.complete(page([fresh], up: 4));
+      await refresh;
+      replies.requests.first.complete(page([comment(6)], up: 3));
+      await more;
+      expect(replies.loadingState.value.data!.single, same(fresh));
+      expect(replies.upMid, Int64(4));
+      expect(replies.page, 2);
+    },
+  );
 
   test(
     'late first page cannot label the next video or clear its loading flag',
