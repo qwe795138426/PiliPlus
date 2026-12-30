@@ -4,9 +4,9 @@ import 'package:PiliPlus/common/motion.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/triple_widget.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
+import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:get/get_state_manager/src/rx_flutter/rx_obx_widget.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -60,7 +60,7 @@ class LiveLikeButtonState extends State<LiveLikeButton>
     final press = _press = _liveController.onLikeTapDown();
     if (press == null || _liveController.likeClickTime.value != 1) return;
     _longPressTimer = Timer(_pressDelay, () {
-      HapticFeedback.lightImpact();
+      feedBack();
       animController.forward(from: 0).then((_) {
         if (!mounted || _press != press) return;
         animController.reset();

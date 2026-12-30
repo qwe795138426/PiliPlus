@@ -11,6 +11,7 @@ import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/utils/bili_utils.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
+import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
@@ -167,9 +168,11 @@ Widget _buildVideoItem(
         ),
         onLongPress: PlatformUtils.isMobile
             ? () {
-                Platform.isIOS
-                    ? HapticFeedback.heavyImpact()
-                    : HapticFeedback.vibrate();
+                hapticFeedback(
+                  Platform.isIOS
+                      ? HapticFeedback.heavyImpact
+                      : HapticFeedback.vibrate,
+                );
                 onLongPress();
               }
             : null,
