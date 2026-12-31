@@ -79,12 +79,32 @@ class RcmdController extends CommonListController with RefreshImplMixin {
     loadingState.refresh();
   }
 
+  Future<void> switchSource(RcmdSource source) {
+    rcmdSource = source;
+    lastRefreshAt = null;
+    invalidateListRequest();
+    // Reload rather than refresh: do not retain cards from the previous source.
+    return onReload();
+  }
+
   @override
-  Future<void> onRefresh() {
-    if (isLoading) return Future<void>.value();
+  Future<void> onRefresh() async {
+    if (isLoading) return;
+    final generation = listGeneration;
+    final nextPage = page;
     page = 0;
     isEnd = false;
-    return queryData();
+    try {
+      await queryData();
+    } finally {
+      // 刷新失败保留旧列表时，继续从原页码加载。
+      if (!isClosed &&
+          generation == listGeneration &&
+          page == 0 &&
+          loadingState.value.dataOrNull?.isNotEmpty == true) {
+        page = nextPage;
+      }
+    }
   }
 
   void toTopAndRefresh() {
