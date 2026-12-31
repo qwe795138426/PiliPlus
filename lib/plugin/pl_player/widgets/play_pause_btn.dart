@@ -7,10 +7,12 @@ import 'package:media_kit/media_kit.dart';
 
 class PlayOrPauseButton extends StatefulWidget {
   final PlPlayerController plPlayerController;
+  final double extent;
 
   const PlayOrPauseButton({
     super.key,
     required this.plPlayerController,
+    this.extent = 44,
   });
 
   @override
@@ -57,8 +59,8 @@ class PlayOrPauseButtonState extends State<PlayOrPauseButton>
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 44,
-      height: 44,
+      width: widget.extent,
+      height: widget.extent,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.plPlayerController.onDoubleTapCenter,

@@ -426,6 +426,8 @@ class VideoBottomControls extends StatelessWidget {
     required this.introController,
     this.showEpisodes,
     this.showViewPoints,
+    this.portrait = false,
+    this.inlineTimeline,
   });
 
   final PlPlayerController plPlayerController;
@@ -433,26 +435,56 @@ class VideoBottomControls extends StatelessWidget {
   final CommonIntroController introController;
   final ugc.ShowEpisodes? showEpisodes;
   final VoidCallback? showViewPoints;
+  final bool portrait;
+  final Widget? inlineTimeline;
 
-  // 动态构建底部控制条
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      portrait ? Obx(() => _buildControls(context)) : _buildControls(context);
+
+  Widget _buildControls(BuildContext context) {
     final videoDetail = introController.videoDetail.value;
     final isSeason = videoDetail.ugcSeason != null;
     final isPart = videoDetail.hasParts;
     final isPgc = !videoDetailController.isUgc;
     final isPlayAll = videoDetailController.isPlayAll;
-    final anySeason = isSeason || isPart || isPgc || isPlayAll;
+    final hasEpisodes =
+        plPlayerController.isFileSource ||
+        isSeason ||
+        isPart ||
+        isPgc ||
+        isPlayAll;
     final isFullScreen = plPlayerController.isFullScreen.value;
     const double widgetWidth = 44;
+    final extent = portrait ? PortraitPlayerLayout.actionExtent : widgetWidth;
+
+    void skipEpisode({required bool previous}) {
+      if (!(previous
+          ? introController.prevPlay()
+          : introController.nextPlay())) {
+        SmartDialog.showToast(previous ? '已经是第一集了' : '已经是最后一集了');
+      }
+    }
+
+    void openEpisodes() => showEpisodes?.call(
+      type: videoDetailController.isFileSource || (isPlayAll && !isPart)
+          ? null
+          : isSeason
+          ? .season
+          : isPgc
+          ? .pgc
+          : .part,
+    );
 
     Widget progressWidget(
       BottomControlType bottomControl, {
       bool compact = false,
+      bool inMore = false,
     }) => switch (bottomControl) {
       /// 播放暂停
       BottomControlType.playOrPause => PlayOrPauseButton(
         plPlayerController: plPlayerController,
+        extent: extent,
       ),
 
       /// 上/下一集
@@ -468,11 +500,7 @@ class VideoBottomControls extends StatelessWidget {
               size: 22,
               color: Colors.white,
             ),
-            onTap: () {
-              if (!introController.prevPlay()) {
-                SmartDialog.showToast('已经是第一集了');
-              }
-            },
+            onTap: () => skipEpisode(previous: true),
           ),
           ComBtn(
             width: widgetWidth,
@@ -483,11 +511,7 @@ class VideoBottomControls extends StatelessWidget {
               size: 22,
               color: Colors.white,
             ),
-            onTap: () {
-              if (!introController.nextPlay()) {
-                SmartDialog.showToast('已经是最后一集了');
-              }
-            },
+            onTap: () => skipEpisode(previous: false),
           ),
         ],
       ),
@@ -496,6 +520,7 @@ class VideoBottomControls extends StatelessWidget {
       BottomControlType.time => Obx(
         () => PlayerTime(
           compact: compact,
+          limitLines: portrait,
           position: DurationUtils.formatDuration(
             plPlayerController.position.value,
           ),
@@ -558,13 +583,21 @@ class VideoBottomControls extends StatelessWidget {
                   )
                   .toList();
             },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-              child: Text(
-                type.label,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
-              ),
-            ),
+            child: inMore
+                ? PlayerMoreChoice(
+                    icon: Icons.auto_awesome,
+                    label: '超分辨率 · ${type.label}',
+                  )
+                : Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                    child: Text(
+                      type.label,
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                    ),
+                  ),
           );
         },
       ),
@@ -609,24 +642,7 @@ class VideoBottomControls extends StatelessWidget {
           size: 22,
           color: Colors.white,
         ),
-        onTap: () {
-          if (videoDetailController.isFileSource) {
-            showEpisodes?.call(type: null);
-            return;
-          }
-          // part -> playAll -> season(pgc)
-          if (isPlayAll && !isPart) {
-            showEpisodes?.call(type: null);
-            return;
-          }
-          showEpisodes?.call(
-            type: isSeason
-                ? .season
-                : isPgc
-                ? .pgc
-                : .part,
-          );
-        },
+        onTap: openEpisodes,
       ),
 
       /// 画面比例
@@ -698,15 +714,17 @@ class VideoBottomControls extends StatelessWidget {
                   ),
                 ),
               ],
-              child: const SizedBox(
-                width: widgetWidth,
-                height: 44,
-                child: Icon(
-                  Icons.translate,
-                  size: 18,
-                  color: Colors.white,
-                ),
-              ),
+              child: inMore
+                  ? const PlayerMoreChoice(icon: Icons.translate, label: '翻译')
+                  : const SizedBox(
+                      width: widgetWidth,
+                      height: 44,
+                      child: Icon(
+                        Icons.translate,
+                        size: 18,
+                        color: Colors.white,
+                      ),
+                    ),
             );
           }
           return const SizedBox.shrink();
@@ -752,21 +770,21 @@ class VideoBottomControls extends StatelessWidget {
                   }),
                 ];
               },
-              child: SizedBox(
-                width: widgetWidth,
-                height: 44,
-                child: val == 0
-                    ? const Icon(
-                        Icons.closed_caption_off_outlined,
-                        size: 22,
-                        color: Colors.white,
-                      )
-                    : const Icon(
-                        Icons.closed_caption_off_rounded,
+              child: inMore
+                  ? PlayerMoreChoice(
+                      icon: Icons.closed_caption,
+                      label: val == 0 ? '字幕 · 关闭' : '字幕',
+                    )
+                  : SizedBox.square(
+                      dimension: extent,
+                      child: Icon(
+                        val == 0
+                            ? Icons.closed_caption_off_outlined
+                            : Icons.closed_caption_off_rounded,
                         size: 22,
                         color: Colors.white,
                       ),
-              ),
+                    ),
             );
           }
           return const SizedBox.shrink();
@@ -797,21 +815,46 @@ class VideoBottomControls extends StatelessWidget {
                 )
                 .toList();
           },
-          child: Container(
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            padding: compact
-                ? EdgeInsets.zero
-                : const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-            child: Center(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: Text(
-                "${plPlayerController.playbackSpeed}X",
-                style: const TextStyle(color: Colors.white, fontSize: 13),
-                semanticsLabel: "${plPlayerController.playbackSpeed}倍速",
-              ),
-            ),
-          ),
+          child: inMore
+              ? PlayerMoreChoice(
+                  icon: Icons.speed,
+                  label: '倍速 · ${plPlayerController.playbackSpeed}X',
+                )
+              : portrait
+              ? SizedBox(
+                  width: 56,
+                  height: extent,
+                  child: Center(
+                    child: Text(
+                      '${plPlayerController.playbackSpeed}X',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      semanticsLabel: '${plPlayerController.playbackSpeed}倍速',
+                    ),
+                  ),
+                )
+              : Container(
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
+                  padding: compact
+                      ? EdgeInsets.zero
+                      : const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 12,
+                        ),
+                  child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: Text(
+                      "${plPlayerController.playbackSpeed}X",
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      semanticsLabel: "${plPlayerController.playbackSpeed}倍速",
+                    ),
+                  ),
+                ),
         ),
       ),
 
@@ -889,8 +932,8 @@ class VideoBottomControls extends StatelessWidget {
 
       /// 全屏
       BottomControlType.fullscreen => ComBtn(
-        width: widgetWidth,
-        height: 44,
+        width: extent,
+        height: extent,
         tooltip: isFullScreen ? '退出全屏' : '全屏',
         icon: isFullScreen
             ? const Icon(Icons.fullscreen_exit, size: 24, color: Colors.white)
@@ -908,13 +951,44 @@ class VideoBottomControls extends StatelessWidget {
     final isNotFileSource = !plPlayerController.isFileSource;
 
     final expandedControls = isFullScreen || plPlayerController.isDesktopPip;
+    if (portrait) {
+      return PortraitPlayerActions(
+        play: progressWidget(.playOrPause),
+        fullscreen: progressWidget(.fullscreen),
+        time: progressWidget(.time, compact: true),
+        captions: videoDetailController.subtitles.isEmpty
+            ? null
+            : progressWidget(.subtitle),
+        speed: progressWidget(.speed),
+        inlineTimeline: inlineTimeline,
+        openMore: ({required captions, required speed}) => _openPortraitMore(
+          context,
+          controller: plPlayerController,
+          video: videoDetailController,
+          captionChoice: captions
+              ? progressWidget(.subtitle, inMore: true)
+              : null,
+          speedChoice: speed ? progressWidget(.speed, inMore: true) : null,
+          translationChoice: isNotFileSource
+              ? progressWidget(.aiTranslate, inMore: true)
+              : null,
+          resolutionChoice: plPlayerController.isAnim
+              ? progressWidget(.superResolution, inMore: true)
+              : null,
+          previous: hasEpisodes ? () => skipEpisode(previous: true) : null,
+          next: hasEpisodes ? () => skipEpisode(previous: false) : null,
+          episodes: hasEpisodes && showEpisodes != null ? openEpisodes : null,
+          chapters: showViewPoints,
+        ),
+      );
+    }
     final middle = <BottomControlType>[
       .time,
-      if (plPlayerController.isFileSource || anySeason) .skip,
+      if (hasEpisodes) .skip,
       if (isNotFileSource && plPlayerController.showDmChart) .dmChart,
       if (plPlayerController.isAnim) .superResolution,
       if (plPlayerController.showViewPoints) .viewPoints,
-      if (plPlayerController.isFileSource || anySeason) .episode,
+      if (hasEpisodes) .episode,
       if (expandedControls) .fit,
       if (isNotFileSource) .aiTranslate,
     ];

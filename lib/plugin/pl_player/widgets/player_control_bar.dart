@@ -42,11 +42,20 @@ class PlayerTime extends StatelessWidget {
     required this.position,
     required this.duration,
     this.compact = false,
+    this.limitLines = false,
   });
 
   final bool compact;
   final String position;
   final String duration;
+  final bool limitLines;
+
+  Widget _text(String value, TextStyle style) => Text(
+    value,
+    style: style,
+    maxLines: limitLines ? 1 : null,
+    overflow: limitLines ? TextOverflow.ellipsis : null,
+  );
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -60,8 +69,8 @@ class PlayerTime extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Text(position, style: _style.copyWith(fontWeight: FontWeight.w600)),
-          Text(duration, style: _style.copyWith(color: Colors.white70)),
+          _text(position, _style.copyWith(fontWeight: FontWeight.w600)),
+          _text(duration, _style.copyWith(color: Colors.white70)),
         ],
       ),
     ),

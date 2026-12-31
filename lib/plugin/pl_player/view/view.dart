@@ -54,6 +54,8 @@ import 'package:PiliPlus/plugin/pl_player/widgets/gesture_hud.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/mpv_convert_webp.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/play_pause_btn.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/player_control_bar.dart';
+import 'package:PiliPlus/plugin/pl_player/widgets/portrait_player_actions.dart';
+import 'package:PiliPlus/plugin/pl_player/widgets/portrait_player_layout.dart';
 import 'package:PiliPlus/plugin/pl_player/widgets/simple_video_texture.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/android/image_cache_policy.dart';
@@ -88,6 +90,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 
+part 'portrait_more.dart';
 part 'widgets.dart';
 
 class PLVideoPlayer extends StatefulWidget {
@@ -124,6 +127,12 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     with WidgetsBindingObserver, TickerProviderStateMixin {
   late final VideoController videoController;
   late final toolbarAnimCtr = widget.toolbarAnimCtr;
+  late final _toolbarPainted = ValueNotifier(!toolbarAnimCtr.isDismissed);
+
+  void _onToolbarStatus(AnimationStatus status) {
+    _toolbarPainted.value = status != AnimationStatus.dismissed;
+  }
+
   late final introController = widget.introController!;
   late final pgcController = introController as PgcIntroController;
   late final ugcController = introController as UgcIntroController;
@@ -196,50 +205,13 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     });
   }
 
-  StreamSubscription? _controlsListener;
-  void _onControlChanged(bool val) {
-    final visible = val && !plPlayerController.controlsLock.value;
-
-    if (widget.videoDetailController case final controller?) {
-      if (controller.vttSubtitlesIndex.value != 0) {
-        if (visible) {
-          _adjustSubPaddingIfNeeded();
-        } else {
-          _resetSubPaddingIfNeeded();
-        }
-      }
-    }
-  }
-
-  void _adjustSubPaddingIfNeeded() {
-    const int minPadding = 70;
-    if (plPlayerController.subtitlePaddingB < minPadding) {
-      plPlayerController
-        ..tmpSubtitlePaddingB = plPlayerController.subtitlePaddingB
-        ..subtitlePaddingB = minPadding
-        ..updateSubtitleStyle();
-    }
-  }
-
-  void _resetSubPaddingIfNeeded() {
-    if (plPlayerController.tmpSubtitlePaddingB != null) {
-      plPlayerController
-        ..subtitlePaddingB = plPlayerController.tmpSubtitlePaddingB!
-        ..updateSubtitleStyle()
-        ..tmpSubtitlePaddingB = null;
-    }
-  }
-
   @override
   void initState() {
     super.initState();
     addObserverMobile(this);
     AndroidImageCachePolicy.power.addListener(_syncPreviewBudget);
     _syncPreviewBudget();
-
-    _controlsListener = plPlayerController.showControls.listen(
-      _onControlChanged,
-    );
+    toolbarAnimCtr.addStatusListener(_onToolbarStatus);
 
     _transformationController = TransformationController();
 
@@ -364,8 +336,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     _scaleGestureRecognizer.dispose();
     _brightnessListener?.cancel();
     _brightnessTimer?.cancel();
-    _resetSubPaddingIfNeeded();
-    _controlsListener?.cancel();
+    toolbarAnimCtr.removeStatusListener(_onToolbarStatus);
+    _toolbarPainted.dispose();
     _transformationController.dispose();
     _removeDmAction();
     if (PlatformUtils.isMobile) {
@@ -374,13 +346,16 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     super.dispose();
   }
 
-  Widget buildBottomControl() => VideoBottomControls(
-    plPlayerController: plPlayerController,
-    videoDetailController: videoDetailController,
-    introController: introController,
-    showEpisodes: widget.showEpisodes,
-    showViewPoints: widget.showViewPoints,
-  );
+  Widget buildBottomControl({bool portrait = false, Widget? inlineTimeline}) =>
+      VideoBottomControls(
+        plPlayerController: plPlayerController,
+        videoDetailController: videoDetailController,
+        introController: introController,
+        showEpisodes: widget.showEpisodes,
+        showViewPoints: widget.showViewPoints,
+        portrait: portrait,
+        inlineTimeline: inlineTimeline,
+      );
 
   PlPlayerController get plPlayerController => widget.plPlayerController;
 
@@ -837,9 +812,87 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     }
   }
 
+  bool _showsIdleProgress(bool fullScreen) =>
+      !plPlayerController.showControls.value &&
+      plPlayerController.progressType.showWithoutControls(
+        fullScreen: fullScreen,
+        seeking: plPlayerController.isSeeking.value,
+        oledFullScreen: plPlayerController.oledFullScreen,
+      );
+
+  Widget _buildSubtitles(
+    PortraitPlayerLayout? portrait,
+    bool fullScreen,
+  ) => ValueListenableBuilder<bool>(
+    valueListenable: _toolbarPainted,
+    builder: (context, painted, _) => Obx(() {
+      final config = plPlayerController.subtitleConfig.value;
+      final double clearance;
+      if (portrait != null) {
+        final idleVisible = _showsIdleProgress(fullScreen);
+        clearance = portrait.captionClearance(
+          controlsVisible: painted,
+          idleSeekVisible: idleVisible,
+          chaptersVisible:
+              idleVisible &&
+              plPlayerController.showViewPoints &&
+              videoDetailController.viewPointList.isNotEmpty &&
+              videoDetailController.showVP.value,
+          chartVisible:
+              idleVisible &&
+              plPlayerController.showDmChart &&
+              videoDetailController.showDmTrendChart.value &&
+              videoDetailController.dmTrend.value?.dataOrNull != null,
+        );
+      } else {
+        // Preserve the expanded/landscape VTT clearance, without mutating
+        // the saved margin when the toolbar animates or a track changes.
+        clearance =
+            painted &&
+                !plPlayerController.controlsLock.value &&
+                (widget.videoDetailController?.vttSubtitlesIndex.value ?? 0) !=
+                    0
+            ? 70
+            : 0;
+      }
+      return PlayerSubtitleViewport(
+        clearance: clearance,
+        padding: config.padding,
+        onUpdatePadding: plPlayerController.onUpdatePadding,
+        builder: (padding, onUpdatePadding) => SubtitleView(
+          controller: videoController,
+          configuration: config.copyWith(padding: padding),
+          enableDragSubtitle: plPlayerController.enableDragSubtitle,
+          onUpdatePadding: onUpdatePadding,
+        ),
+      );
+    }),
+  );
+
   @override
-  Widget build(BuildContext context) {
-    final isFullScreen = this.isFullScreen;
+  Widget build(BuildContext context) => Obx(() {
+    final fullscreen = isFullScreen;
+    return LayoutBuilder(
+      builder: (context, constraints) => _buildPlayer(
+        context,
+        isFullScreen: fullscreen,
+        portrait: PortraitPlayerLayout.forViewport(
+          portrait:
+              !plPlayerController.isLive &&
+              widget.bottomControl == null &&
+              MediaQuery.isPortraitOf(context),
+          expanded: fullscreen || plPlayerController.isDesktopPip,
+          height: constraints.maxHeight,
+        ),
+      ),
+    );
+  });
+
+  Widget _buildPlayer(
+    BuildContext context, {
+    required bool isFullScreen,
+    PortraitPlayerLayout? portrait,
+  }) {
     final primary = isFullScreen && colorScheme.isLight
         ? colorScheme.inversePrimary
         : colorScheme.primary;
@@ -857,14 +910,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           Positioned.fill(
             child: IgnorePointer(
               ignoring: !plPlayerController.enableDragSubtitle,
-              child: Obx(
-                () => SubtitleView(
-                  controller: videoController,
-                  configuration: plPlayerController.subtitleConfig.value,
-                  enableDragSubtitle: plPlayerController.enableDragSubtitle,
-                  onUpdatePadding: plPlayerController.onUpdatePadding,
-                ),
-              ),
+              child: _buildSubtitles(portrait, isFullScreen),
             ),
           ),
 
@@ -1006,7 +1052,13 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                           toolbarAnimCtr: toolbarAnimCtr,
                           controller: plPlayerController,
                           videoDetailController: videoDetailController,
-                          buildBottomControl: buildBottomControl,
+                          portraitLayout: portrait,
+                          buildBottomControl: () =>
+                              buildBottomControl(portrait: portrait != null),
+                          buildInlineControls: (timeline) => buildBottomControl(
+                            portrait: true,
+                            inlineTimeline: timeline,
+                          ),
                         ),
                   ),
                 ],
@@ -1034,9 +1086,13 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           () =>
               showRestoreScaleBtn.value && plPlayerController.showControls.value
               ? Align(
-                  alignment: Alignment.bottomCenter,
+                  alignment: portrait == null
+                      ? Alignment.bottomCenter
+                      : Alignment.centerRight,
                   child: Padding(
-                    padding: const EdgeInsets.only(bottom: 95),
+                    padding: portrait == null
+                        ? const EdgeInsets.only(bottom: 95)
+                        : const EdgeInsets.only(right: 12),
                     child: FilledButton.tonal(
                       style: FilledButton.styleFrom(
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1087,12 +1143,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             right: 0,
             child: Obx(
               () {
-                if (plPlayerController.showControls.value ||
-                    !plPlayerController.progressType.showWithoutControls(
-                      fullScreen: isFullScreen,
-                      seeking: plPlayerController.isSeeking.value,
-                      oledFullScreen: plPlayerController.oledFullScreen,
-                    )) {
+                if (!_showsIdleProgress(isFullScreen)) {
                   return const SizedBox.shrink();
                 }
                 return Stack(
