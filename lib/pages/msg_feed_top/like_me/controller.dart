@@ -4,7 +4,6 @@ import 'package:PiliPlus/http/msg.dart';
 import 'package:PiliPlus/models_new/msg/msg_like/data.dart';
 import 'package:PiliPlus/models_new/msg/msg_like/item.dart';
 import 'package:PiliPlus/pages/common/common_data_controller.dart';
-import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
 class LikeMeController
@@ -35,14 +34,16 @@ class LikeMeController
   @override
   bool customHandleResponse(bool isRefresh, Success<MsgLikeData> response) {
     MsgLikeData data = response.response;
-    if (data.total?.cursor?.isEnd == true ||
-        data.total?.items.isNullOrEmpty == true) {
-      isEnd = true;
-    }
-    cursor = data.total?.cursor?.id;
-    cursorTime = data.total?.cursor?.time;
     List<MsgLikeItem> latest = data.latest?.items ?? <MsgLikeItem>[];
     List<MsgLikeItem> total = data.total?.items ?? <MsgLikeItem>[];
+    final next = data.total?.cursor;
+    final nextId = next?.id;
+    final nextTime = next?.time;
+    // A successful refresh can update Latest without providing a next page.
+    final hasCursor = (nextId ?? 0) > 0 && (nextTime ?? 0) > 0;
+    isEnd = !hasCursor || next?.isEnd == true || total.isEmpty;
+    cursor = hasCursor ? nextId : null;
+    cursorTime = hasCursor ? nextTime : null;
     if (!isRefresh) {
       if (loadingState.value case Success(:final response)) {
         latest.insertAll(0, response.first);
