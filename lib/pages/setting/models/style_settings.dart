@@ -737,11 +737,13 @@ Future<void> _showCardWidthDialog(
     ),
   );
   if (res != null) {
+    final otherChanged = res.$2 != Pref.smallCardWidth;
     await GStorage.setting.putAll({
-      SettingBoxKey.recommendCardWidth: res.$1,
-      SettingBoxKey.smallCardWidth: res.$2,
+      if (res.$1 != Pref.recommendCardWidth)
+        SettingBoxKey.recommendCardWidth: res.$1,
+      if (otherChanged) SettingBoxKey.smallCardWidth: res.$2,
     });
-    SmartDialog.showToast('重启生效');
+    if (otherChanged) SmartDialog.showToast('其他列表宽度重启生效');
     setState();
   }
 }

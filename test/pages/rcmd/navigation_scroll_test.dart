@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:PiliPlus/common/motion.dart';
@@ -18,12 +19,18 @@ import 'package:PiliPlus/pages/hot/controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/pages/rcmd/controller.dart';
 import 'package:PiliPlus/pages/rcmd/view.dart';
+import 'package:PiliPlus/pages/setting/models/model.dart';
+import 'package:PiliPlus/pages/setting/models/style_settings.dart';
 import 'package:PiliPlus/router/video_detail_route.dart';
 import 'package:PiliPlus/services/account_service.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:dio/dio.dart' as dio;
+import 'package:flutter/rendering.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
@@ -178,19 +185,25 @@ Future<_Feed> _home(
   Transition transition = Transition.native,
   bool reduced = false,
   bool loading = false,
+  bool listWidthSettings = false,
   Widget Function()? detail,
 }) async {
-  await tester.binding.setSurfaceSize(const Size(420, 800));
+  await tester.binding.setSurfaceSize(Size(listWidthSettings ? 416 : 420, 800));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final feed = _Feed();
   Get.put<RcmdController>(feed);
   await tester.pumpWidget(
     GetMaterialApp(
       defaultTransition: transition,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
-        child: child!,
-      ),
+      builder: (context, child) {
+        if (listWidthSettings) {
+          child = FlutterSmartDialog.init()(context, child);
+        }
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+          child: child!,
+        );
+      },
       initialRoute: '/',
       getPages: [
         GetPage(
@@ -225,13 +238,156 @@ double _opacity(WidgetTester tester) => tester
     .opacity
     .value;
 
+RenderSliverGrid _recommendationGrid(WidgetTester tester) =>
+    tester.renderObject<RenderSliverGrid>(
+      find.byWidgetPredicate((widget) => widget is SliverGrid),
+    );
+
+void _expectColumns(WidgetTester tester, int count) {
+  final grid = _recommendationGrid(tester);
+  expect(grid.constraints.crossAxisExtent, 400);
+  final layout = grid.gridDelegate.getLayout(
+    grid.constraints,
+  ) as SliverGridRegularTileLayout;
+  expect(layout.crossAxisCount, count);
+}
+
+int _leadingGridIndex(WidgetTester tester) {
+  final grid = _recommendationGrid(tester);
+  return grid.gridDelegate
+      .getLayout(grid.constraints)
+      .getMinChildIndexForScrollOffset(grid.constraints.scrollOffset);
+}
+
+Future<void> _saveListWidth(
+  WidgetTester tester, {
+  double? home,
+  double? other,
+}) async {
+  final saved = Completer<void>();
+  unawaited(
+    Navigator.of(tester.element(find.byType(RcmdPage))).push<void>(
+      MaterialPageRoute(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () {
+              final setting = styleSettings
+                  .whereType<NormalModel>()
+                  .singleWhere(
+                    (item) => item.title == '列表宽度（dp）限制',
+                  );
+              setting.onTap!(context, saved.complete);
+            },
+            child: const Text('调整列宽'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('调整列宽'));
+  await tester.pumpAndSettle();
+  if (home != null) {
+    tester.widget<Slider>(find.byType(Slider).first).onChanged!(home);
+  }
+  if (other != null) {
+    tester.widget<Slider>(find.byType(Slider).last).onChanged!(other);
+  }
+  await tester.pump();
+  await tester.tap(find.text('确定'));
+  await tester.pumpAndSettle();
+  expect(saved.isCompleted, isTrue);
+  Navigator.of(tester.element(find.text('调整列宽'))).pop();
+  await tester.pumpAndSettle();
+  await tester.pump(const Duration(seconds: 3));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUpAll(() async {
+    appSupportDirPath = Directory.systemTemp.path;
     GStorage.setting = await Hive.openBox('setting', bytes: Uint8List(0));
     GStorage.userInfo = await Hive.openBox('userInfo', bytes: Uint8List(0));
   });
   tearDownAll(Hive.close);
   tearDown(Get.reset);
+
+  testWidgets('saved home width reflows the mounted recommendation feed', (
+    tester,
+  ) async {
+    await GStorage.setting.putAll({
+      SettingBoxKey.recommendCardWidth: 150.0,
+      SettingBoxKey.smallCardWidth: 240.0,
+    });
+    addTearDown(
+      () => GStorage.setting.deleteAll([
+        SettingBoxKey.recommendCardWidth,
+        SettingBoxKey.smallCardWidth,
+      ]),
+    );
+    final feed = await _home(tester, listWidthSettings: true);
+    final state = tester.state(find.byType(RcmdPage));
+    final scroll = feed.scrollController.position;
+    final response = feed.loadingState.value.data;
+    _expectColumns(tester, 3);
+    feed.scrollController.jumpTo(600);
+    await tester.pumpAndSettle();
+
+    final grid = _recommendationGrid(tester);
+    final delegate = grid.gridDelegate;
+    final anchor = _leadingGridIndex(tester);
+    final offset = scroll.pixels;
+    await _saveListWidth(tester, other: 500);
+    expect(Pref.smallCardWidth, 500);
+    expect(Pref.recommendCardWidth, 150);
+    _expectColumns(tester, 3);
+    expect(scroll.pixels, offset);
+    expect(grid.gridDelegate, same(delegate));
+
+    await _saveListWidth(tester, home: 500);
+    expect(Pref.recommendCardWidth, 500);
+    expect(Pref.smallCardWidth, 500);
+    expect(tester.state(find.byType(RcmdPage)), same(state));
+    expect(Get.find<RcmdController>(), same(feed));
+    expect(feed.loadingState.value.data, same(response));
+    expect(feed.scrollController.position, same(scroll));
+    _expectColumns(tester, 1);
+    expect(_recommendationGrid(tester), same(grid));
+    expect(_leadingGridIndex(tester), anchor);
+
+    await _saveListWidth(tester, home: 150);
+    _expectColumns(tester, 3);
+    expect(_leadingGridIndex(tester), anchor);
+    expect(scroll.pixels, closeTo(offset, 0.001));
+  });
+
+  testWidgets('recommendation skeleton reads and follows the home width', (
+    tester,
+  ) async {
+    await GStorage.setting.putAll({
+      SettingBoxKey.recommendCardWidth: 500.0,
+      SettingBoxKey.smallCardWidth: 150.0,
+    });
+    addTearDown(
+      () => GStorage.setting.deleteAll([
+        SettingBoxKey.recommendCardWidth,
+        SettingBoxKey.smallCardWidth,
+      ]),
+    );
+    final feed = await _home(
+      tester,
+      listWidthSettings: true,
+      loading: true,
+      reduced: true,
+    );
+    _expectColumns(tester, 1);
+    await _saveListWidth(tester, home: 150);
+    _expectColumns(tester, 3);
+    feed.complete();
+    await tester.pumpAndSettle();
+    _expectColumns(tester, 3);
+    expect(feed.scrollController.offset, 0);
+  });
 
   for (final selection in [
     'stay',

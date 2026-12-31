@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:PiliPlus/common/motion.dart';
 import 'package:PiliPlus/common/skeleton/video_card_v.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
@@ -10,8 +12,13 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/pages/rcmd/controller.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
+import 'package:flutter/rendering.dart';
 import 'package:get/get.dart';
+import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
 
 class RcmdPage extends StatefulWidget {
@@ -20,12 +27,13 @@ class RcmdPage extends StatefulWidget {
   final Object? Function()? navigationToken;
 
   static SliverGridDelegateWithExtentAndRatio grid(
-    BuildContext context,
-  ) => SliverGridDelegateWithExtentAndRatio(
+    BuildContext context, {
+    double? cardWidth,
+  }) => SliverGridDelegateWithExtentAndRatio(
     mainAxisSpacing: Style.cardSpace,
     // Keep the user's existing column breakpoints and two-line title width.
     crossAxisSpacing: 6,
-    maxCrossAxisExtent: Pref.recommendCardWidth,
+    maxCrossAxisExtent: cardWidth ?? Pref.recommendCardWidth,
     childAspectRatio: Style.aspectRatio,
     // The cover keeps its preferred ratio; this reserve belongs to the title,
     // stats and owner rows and grows only when the user enlarges text.
@@ -39,6 +47,22 @@ class RcmdPage extends StatefulWidget {
 class _RcmdPageState extends State<RcmdPage>
     with AutomaticKeepAliveClientMixin {
   final controller = Get.put(RcmdController());
+  final _cardWidth = Pref.recommendCardWidth.obs;
+  late final StreamSubscription<BoxEvent> _cardWidthChanges;
+
+  @override
+  void initState() {
+    super.initState();
+    _cardWidthChanges = GStorage.setting
+        .watch(key: SettingBoxKey.recommendCardWidth)
+        .listen((_) => _cardWidth.value = Pref.recommendCardWidth);
+  }
+
+  @override
+  void dispose() {
+    unawaited(_cardWidthChanges.cancel());
+    super.dispose();
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -93,7 +117,7 @@ class _RcmdPageState extends State<RcmdPage>
   }
 
   SliverGridDelegateWithExtentAndRatio get gridDelegate =>
-      RcmdPage.grid(context);
+      RcmdPage.grid(context, cardWidth: _cardWidth.value);
 
   Widget _buildBody(
     ColorScheme colorScheme,
@@ -105,9 +129,8 @@ class _RcmdPageState extends State<RcmdPage>
         response != null && response.isNotEmpty
             ? SliverLoadReveal(
                 loading: false,
-                sliver: SliverGrid.builder(
+                sliver: _RecommendationGrid(
                   gridDelegate: gridDelegate,
-                  addAutomaticKeepAlives: false,
                   itemBuilder: (context, index) {
                     if (controller.lastRefreshAt != null) {
                       if (controller.lastRefreshAt == index) {
@@ -172,4 +195,59 @@ class _RcmdPageState extends State<RcmdPage>
       ),
     ),
   );
+}
+
+class _RecommendationGrid extends SliverGrid {
+  _RecommendationGrid({
+    required super.gridDelegate,
+    required super.itemBuilder,
+    required super.itemCount,
+  }) : super.builder(addAutomaticKeepAlives: false);
+
+  @override
+  RenderSliverGrid createRenderObject(BuildContext context) =>
+      _RenderRecommendationGrid(
+        childManager: context as SliverMultiBoxAdaptorElement,
+        gridDelegate: gridDelegate,
+      );
+}
+
+class _RenderRecommendationGrid extends RenderSliverGrid {
+  _RenderRecommendationGrid({
+    required super.childManager,
+    required super.gridDelegate,
+  });
+
+  SliverGridRegularTileLayout? _previousLayout;
+  double? _previousCardWidth;
+
+  @override
+  void performLayout() {
+    final delegate = gridDelegate as SliverGridDelegateWithExtentAndRatio;
+    final layout =
+        delegate.getLayout(constraints) as SliverGridRegularTileLayout;
+    final previous = _previousLayout;
+    final widthChanged = _previousCardWidth != delegate.maxCrossAxisExtent;
+    _previousLayout = layout;
+    _previousCardWidth = delegate.maxCrossAxisExtent;
+
+    // Keep the leading item in view when the setting changes the row it is in.
+    // Correct during layout, before painting, without replacing the scroll position.
+    final offset = constraints.scrollOffset;
+    if (widthChanged &&
+        previous != null &&
+        previous.crossAxisCount != layout.crossAxisCount &&
+        offset > 0) {
+      final item = previous.getMinChildIndexForScrollOffset(offset);
+      final oldRow = previous.getGeometryForChildIndex(item).scrollOffset;
+      final newRow = layout.getGeometryForChildIndex(item).scrollOffset;
+      final rowProgress = (offset - oldRow) / previous.mainAxisStride;
+      final correction = newRow + rowProgress * layout.mainAxisStride - offset;
+      if (correction.abs() > precisionErrorTolerance) {
+        geometry = SliverGeometry(scrollOffsetCorrection: correction);
+        return;
+      }
+    }
+    super.performLayout();
+  }
 }
