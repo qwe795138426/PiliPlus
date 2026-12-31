@@ -143,12 +143,7 @@ void _switchRcmdSource(RcmdSource value, VoidCallback setState) {
       .whenComplete(setState);
   GStorage.setting.put(SettingBoxKey.rcmdSource, value.index);
   try {
-    Get.find<RcmdController>()
-      ..rcmdSource = value
-      ..lastRefreshAt = null
-      // 用 onReload 而不是 onRefresh：切换来源后不应把旧来源的列表
-      // 拼到新来源的数据前面（"保留上次内容"只在同一来源内生效）
-      ..onReload();
+    Get.find<RcmdController>().switchSource(value);
   } catch (e) {
     if (kDebugMode) debugPrint('$e');
   }
