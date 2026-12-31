@@ -23,12 +23,14 @@ import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/services/audio_handler.dart';
 import 'package:PiliPlus/services/audio_session.dart';
 import 'package:PiliPlus/services/service_locator.dart';
+import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:audio_service/audio_service.dart' show AudioProcessingState;
 import 'package:audio_session/audio_session.dart';
 import 'package:dio/dio.dart' as dio;
 import 'package:fixnum/fixnum.dart' show Int64;
+import 'package:flutter/services.dart' show MethodCall, SystemChannels;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
@@ -174,6 +176,11 @@ class _Player extends Fake implements Player {
     SubtitleTrack track, {
     bool synchronized = true,
   }) async {}
+  @override
+  Future<void> setRate(double rate, {bool synchronized = true}) async {
+    state.rate = rate;
+  }
+
   @override
   Future<void> setVolume(double volume, {bool synchronized = true}) async {
     volumes.add(volume);
@@ -413,6 +420,48 @@ void main() {
     await video.queryVideoUrl();
     expect(native.plays, 1);
     return video;
+  }
+
+  for (final adaptive in [false, true]) {
+    playbackTest(
+      'long-press speed respects vibration preference (adaptive=$adaptive)',
+      (t) async {
+        await start();
+        native.stream.playback.add(true);
+        await t.pump();
+        const normalRate = 1.25;
+        await (ctr..enableAutoLongPressSpeed = adaptive).setPlaybackSpeed(
+          normalRate,
+        );
+        final boost = adaptive ? normalRate * 2 : ctr.longPressSpeed;
+        final calls = <MethodCall>[];
+        final messenger = t.binding.defaultBinaryMessenger
+          ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            if (call.method == 'HapticFeedback.vibrate') calls.add(call);
+            return null;
+          });
+        final originalFeedback = enableFeedback;
+        try {
+          for (final enabled in [false, true]) {
+            enableFeedback = enabled;
+            await ctr.setLongPressStatus(true);
+            expect(ctr.longPressStatus.value, isTrue);
+            expect(native.state.rate, boost);
+            await ctr.setLongPressStatus(true);
+            await ctr.setLongPressStatus(false);
+            expect(ctr.longPressStatus.value, isFalse);
+            expect(native.state.rate, normalRate);
+            expect(
+              calls.map((call) => call.arguments),
+              enabled ? ['HapticFeedbackType.lightImpact'] : isEmpty,
+            );
+          }
+        } finally {
+          enableFeedback = originalFeedback;
+          messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+        }
+      },
+    );
   }
 
   playbackTest(
