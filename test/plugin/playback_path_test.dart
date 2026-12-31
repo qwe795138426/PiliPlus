@@ -8,19 +8,24 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/super_chat_type.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
+import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/models_new/live/live_dm_info/data.dart';
 import 'package:PiliPlus/models_new/live/live_room_play_info/data.dart';
 import 'package:PiliPlus/models_new/live/live_trace/data.dart';
+import 'package:PiliPlus/models_new/video/video_detail/page.dart';
 import 'package:PiliPlus/pages/audio/offline_controller.dart';
 import 'package:PiliPlus/pages/audio/online_controller.dart';
 import 'package:PiliPlus/pages/live_room/controller.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
+import 'package:PiliPlus/plugin/pl_player/models/data_source.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
+import 'package:PiliPlus/services/audio_handler.dart';
 import 'package:PiliPlus/services/audio_session.dart';
 import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:audio_service/audio_service.dart' show AudioProcessingState;
 import 'package:audio_session/audio_session.dart';
 import 'package:dio/dio.dart' as dio;
 import 'package:fixnum/fixnum.dart' show Int64;
@@ -29,7 +34,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
-import 'package:material_ui/material_ui.dart' show SizedBox;
+import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 // Test double for the platform instance exported by wakelock_plus.
@@ -37,6 +42,17 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:wakelock_plus_platform_interface/wakelock_plus_platform_interface.dart';
 
 import '../pages/live_room/sc_fixture.dart';
+
+class _CacheEntry extends Fake implements BiliDownloadEntryInfo {
+  @override
+  String get entryDirPath => '/synthetic-cache';
+  @override
+  String get typeTag => 'fixture';
+  @override
+  int get mediaType => 1;
+  @override
+  bool get audioOnly => false;
+}
 
 class _Wake extends WakelockPlusPlatformInterface {
   final calls = <bool>[];
@@ -398,6 +414,197 @@ void main() {
     expect(native.plays, 1);
     return video;
   }
+
+  playbackTest(
+    'captured owner restores the original callback through the visibility-aware handoff',
+    (t) async {
+      var originalCalls = 0;
+      PlPlayerController.setPlayCallBack(() {
+        originalCalls++;
+        return ctr.play();
+      }, playOwner: (tag: 'test', type: null));
+      await start();
+      final restore = PlPlayerController.capturePlayOwnerRestore('test')!;
+      final wake = (wakelockPlusPlatformInstance as _Wake).calls..clear();
+      native.stream.playback.add(true);
+      await t.pump();
+      final source = ctr.playbackSource;
+      final intent = ctr.playbackIntent;
+      PlPlayerController.setPlayCallBack(
+        ctr.play,
+        playOwner: (tag: 'other', type: null),
+      );
+      expect(ctr.playbackSource, greaterThan(source));
+      expect(ctr.playbackIntent, greaterThan(intent));
+      await t.pump();
+      expect(native.state.playing, isFalse);
+      expect(wake, [true, false]);
+      ctr.setRouteVisible(false);
+      restore();
+      expect(ctr.visible, isTrue);
+      expect(wake, [true, false]);
+      await PlPlayerController.playIfExists();
+      expect(originalCalls, 2);
+    },
+  );
+
+  for (final scenario in [
+    'playing',
+    'paused',
+    'another route',
+    'no cache playback',
+    'late cache open',
+  ]) {
+    playbackTest('download panel return: $scenario', (t) async {
+      final video = await start();
+      final wake = (wakelockPlusPlatformInstance as _Wake).calls..clear();
+      native.stream.playback.add(true);
+      await t.pump();
+      final nav = GlobalKey<NavigatorState>();
+      late BuildContext page;
+      await t.pumpWidget(
+        MaterialApp(
+          navigatorKey: nav,
+          home: Builder(
+            builder: (context) {
+              page = context;
+              return const Scaffold(body: Text('original video'));
+            },
+          ),
+        ),
+      );
+      final panel = video.runDownloadPanel(
+        page,
+        (onBrowseCache) => showModalBottomSheet<void>(
+          context: page,
+          builder: (context) => TextButton(
+            onPressed: () {
+              onBrowseCache();
+              unawaited(
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => const Text('cache browser'),
+                  ),
+                ),
+              );
+            },
+            child: const Text('open cache browser'),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      if (scenario == 'paused') await ctr.pause();
+      await t.tap(find.text('open cache browser'));
+      await t.pumpAndSettle();
+      if (scenario == 'no cache playback') {
+        final generation = ctr.playbackSource;
+        nav.currentState!
+          ..pop()
+          ..pop();
+        await t.pumpAndSettle();
+        await panel;
+        expect(PlPlayerController.playOwner?.tag, 'test');
+        expect(ctr.playbackSource, generation);
+        expect(native.opens, hasLength(1));
+        expect(wake, [true]);
+        return;
+      }
+      PlPlayerController.setPlayCallBack(
+        ctr.play,
+        playOwner: (tag: 'cache', type: null),
+      );
+      final cached = FileSource.fromEntry(_CacheEntry());
+      await ctr.setDataSource(cached);
+      expect(native.opens.last.uri, contains('synthetic-cache'));
+      native.stream.playback.add(true);
+      await t.pump();
+      expect(wake.last, isTrue);
+      final cachePlayCount = native.plays;
+      Future<void>? pendingOpen;
+      Completer<void>? gate;
+      if (scenario == 'late cache open') {
+        gate = native.opening = Completer<void>();
+        pendingOpen = ctr.setDataSource(cached);
+        await t.pump();
+      }
+      final cacheGeneration = ctr.playbackSource;
+      nav.currentState!
+          .pop(); // Cache browser; the popup still sits on the video.
+      await t.pumpAndSettle();
+      if (scenario == 'another route') {
+        nav.currentState!.pop();
+        unawaited(
+          nav.currentState!.push<void>(
+            MaterialPageRoute(
+              builder: (_) => const Text('newer page'),
+            ),
+          ),
+        );
+      } else {
+        nav.currentState!
+            .pop(); // Download popup; original video is current again.
+      }
+      await t.pumpAndSettle();
+      if (gate != null) {
+        expect(PlPlayerController.playOwner?.tag, 'test');
+        expect(ctr.playbackSource, greaterThan(cacheGeneration));
+        expect(native.plays, cachePlayCount);
+        native.opening = null;
+        gate.complete();
+        await pendingOpen;
+      }
+      await panel;
+      if (scenario == 'another route') {
+        expect(PlPlayerController.playOwner?.tag, 'cache');
+        expect(ctr.playbackSource, cacheGeneration);
+        expect(native.opens.last.uri, contains('synthetic-cache'));
+      } else {
+        expect(PlPlayerController.playOwner?.tag, 'test');
+        expect(ctr.playbackSource, greaterThan(cacheGeneration));
+        expect(ctr.visible, isTrue);
+        expect(native.opens.last.uri, video.videoUrl);
+        expect(
+          wake.last,
+          isFalse,
+        ); // Neither old source nor a paused open holds it.
+        final resumes = scenario != 'paused';
+        expect(native.plays, cachePlayCount + (resumes ? 1 : 0));
+        expect(native.state.playing, resumes);
+        if (resumes) {
+          native.stream.playback.add(true);
+          await t.pump();
+          expect(wake.last, isTrue);
+        }
+      }
+    });
+  }
+
+  test('last video page clears the media session after background play is disabled', () {
+    final handler = VideoPlayerServiceHandler()..enableBackgroundPlay = true;
+    addTearDown(() {
+      handler
+        ..enableBackgroundPlay = true
+        ..clear();
+    });
+    handler
+      ..onVideoDetailChange(Part(part: 'first'), 1, '-first')
+      ..onVideoDetailChange(Part(part: 'second'), 2, '-second');
+    expect(handler.mediaItem.value?.title, 'second');
+    handler.onVideoDetailDispose('-second');
+    expect(handler.mediaItem.value?.title, 'first');
+    expect(
+      handler.playbackState.value.processingState,
+      AudioProcessingState.ready,
+    );
+    handler
+      ..enableBackgroundPlay = false
+      ..onVideoDetailDispose('-first');
+    expect(handler.mediaItem.value, isNull);
+    expect(
+      handler.playbackState.value.processingState,
+      AudioProcessingState.idle,
+    );
+  });
 
   for (final exit in ['pop', 'dispose']) {
     playbackTest('$exit releases native focus once', (t) async {

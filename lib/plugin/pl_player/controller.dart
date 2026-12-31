@@ -624,6 +624,13 @@ class PlPlayerController
     _playOwner = playOwner;
   }
 
+  static VoidCallback? capturePlayOwnerRestore(String tag) {
+    final owner = _playOwner;
+    if (owner?.tag != tag) return null;
+    final callback = _playCallBack;
+    return () => setPlayCallBack(callback, playOwner: owner);
+  }
+
   static PlayOwner? _playOwner;
   static PlayOwner? get playOwner => _playOwner;
   static PlayCallback? _playCallBack;

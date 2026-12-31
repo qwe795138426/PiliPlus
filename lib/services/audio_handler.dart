@@ -349,12 +349,11 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   }
 
   void onVideoDetailDispose(String herotag) {
-    if (!enableBackgroundPlay) return;
-
-    if (_item.isNotEmpty) {
-      _item.removeWhere((item) => item.id.endsWith(herotag));
-    }
-    if (_item.isNotEmpty) {
+    _item.removeWhere((item) => item.id.endsWith(herotag));
+    if (_item.isEmpty) {
+      // A notification may still exist after background playback was disabled.
+      clear();
+    } else {
       setMediaItem(_item.last);
       playbackState.add(
         playbackState.value.copyWith(processingState: .ready, playing: false),
@@ -363,12 +362,10 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   }
 
   void clearIfNeeded() {
-    if (!enableBackgroundPlay) return;
     if (_item.isEmpty) clear();
   }
 
   void clear() {
-    if (!enableBackgroundPlay) return;
     mediaItem.add(null);
     _item.clear();
     /**

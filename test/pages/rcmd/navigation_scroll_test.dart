@@ -43,8 +43,8 @@ class _Feed extends RcmdController {
   @override
   Future<LoadingState> customGetData() => first.future;
 
-  void complete() {
-    first.complete(
+  void complete([Completer<LoadingState>? request]) {
+    (request ?? first).complete(
       Success(
         List.generate(
           240,
@@ -62,6 +62,16 @@ class _Feed extends RcmdController {
       ),
     );
   }
+}
+
+class _RetryFeed extends _Feed {
+  final retry = Completer<LoadingState>();
+  final refreshResult = Completer<LoadingState>();
+  int requests = 0;
+
+  @override
+  Future<LoadingState> customGetData() =>
+      [first, retry, refreshResult][requests++].future;
 }
 
 class _Hot extends HotController {
@@ -186,11 +196,12 @@ Future<_Feed> _home(
   bool reduced = false,
   bool loading = false,
   bool listWidthSettings = false,
+  _Feed? fixture,
   Widget Function()? detail,
 }) async {
   await tester.binding.setSurfaceSize(Size(listWidthSettings ? 416 : 420, 800));
   addTearDown(() => tester.binding.setSurfaceSize(null));
-  final feed = _Feed();
+  final feed = fixture ?? _Feed();
   Get.put<RcmdController>(feed);
   await tester.pumpWidget(
     GetMaterialApp(
@@ -311,6 +322,31 @@ void main() {
   });
   tearDownAll(Hive.close);
   tearDown(Get.reset);
+
+  testWidgets(
+    'initial recommendation failure offers retry; refresh keeps an existing feed',
+    (tester) async {
+      final feed = _RetryFeed();
+      await _home(tester, loading: true, reduced: true, fixture: feed);
+      expect(feed.enableSaveLastData, isTrue);
+      feed.first.complete(const Error('synthetic failure'));
+      await tester.pump();
+      expect(find.text('点击重试'), findsOneWidget);
+      await tester.tap(find.text('点击重试'));
+      await tester.pump();
+      expect(feed.requests, 2);
+      feed.complete(feed.retry);
+      await tester.pumpAndSettle();
+      expect(find.text('fixture 0'), findsOneWidget);
+      final response = feed.loadingState.value.data;
+      final refreshing = feed.onRefresh();
+      feed.refreshResult.complete(const Error('synthetic refresh failure'));
+      await refreshing;
+      await tester.pumpAndSettle();
+      expect(feed.loadingState.value.data, same(response));
+      expect(find.text('点击重试'), findsNothing);
+    },
+  );
 
   testWidgets('saved home width reflows the mounted recommendation feed', (
     tester,

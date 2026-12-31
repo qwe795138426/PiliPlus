@@ -1558,6 +1558,30 @@ class VideoDetailController extends GetxController
     );
   }
 
+  Future<void> runDownloadPanel(
+    BuildContext context,
+    Future<void> Function(VoidCallback onBrowseCache) showPanel,
+  ) async {
+    final route = ModalRoute.of(videoPlayerKey.currentContext ?? context);
+    final restoreOwner = PlPlayerController.capturePlayOwnerRestore(heroTag);
+    bool? resume;
+    await showPanel(() {
+      if (_ownsPlayer) resume = plPlayerController.wantsPlay;
+    });
+    // GetPageRoute observers do not see the return through a popup route.
+    // Restore through the normal owner handoff, never by relabeling the cache.
+    if (restoreOwner == null ||
+        resume == null ||
+        isClosed ||
+        plPlayerController.isCloseAll ||
+        route?.isCurrent != true ||
+        _ownsPlayer) {
+      return;
+    }
+    restoreOwner();
+    await playerInit(autoplay: resume);
+  }
+
   Future<void> onDownload(BuildContext context) async {
     VideoDetailData? videoDetail;
     List<ugc.BaseEpisodeItem>? episodes;
@@ -1605,37 +1629,41 @@ class VideoDetailController extends GetxController
           : cid.value;
       final index = episodes.indexWhere((e) => e.cid == targetCid);
 
-      showModalBottomSheet(
-        context: context,
-        useSafeArea: true,
-        isScrollControlled: true,
-        constraints: const BoxConstraints(),
-        builder: (context) {
-          final maxChildSize =
-              PlatformUtils.isMobile && !MediaQuery.isPortraitOf(context)
-              ? 1.0
-              : 0.7;
-          final child = DraggableScrollableSheet(
-            snap: true,
-            expand: false,
-            minChildSize: 0,
-            snapSizes: [maxChildSize],
-            maxChildSize: maxChildSize,
-            initialChildSize: maxChildSize,
-            builder: (context, scrollController) => DownloadPanel(
-              index: index,
-              videoDetail: videoDetail,
-              pgcItem: pgcItem,
-              episodes: episodes!,
-              scrollController: scrollController,
-              videoDetailController: this,
-              heroTag: heroTag,
-              ugcIntroController: isUgc ? ugcIntroCtr : null,
-              cidSet: cidSet,
-            ),
-          );
-          return ModalBottomSheetLayout.width(child: child);
-        },
+      await runDownloadPanel(
+        context,
+        (onBrowseCache) => showModalBottomSheet<void>(
+          context: context,
+          useSafeArea: true,
+          isScrollControlled: true,
+          constraints: const BoxConstraints(),
+          builder: (context) {
+            final maxChildSize =
+                PlatformUtils.isMobile && !MediaQuery.isPortraitOf(context)
+                ? 1.0
+                : 0.7;
+            final child = DraggableScrollableSheet(
+              snap: true,
+              expand: false,
+              minChildSize: 0,
+              snapSizes: [maxChildSize],
+              maxChildSize: maxChildSize,
+              initialChildSize: maxChildSize,
+              builder: (context, scrollController) => DownloadPanel(
+                index: index,
+                videoDetail: videoDetail,
+                pgcItem: pgcItem,
+                episodes: episodes!,
+                scrollController: scrollController,
+                videoDetailController: this,
+                heroTag: heroTag,
+                ugcIntroController: isUgc ? ugcIntroCtr : null,
+                cidSet: cidSet,
+                onBrowseCache: onBrowseCache,
+              ),
+            );
+            return ModalBottomSheetLayout.width(child: child);
+          },
+        ),
       );
     }
   }
