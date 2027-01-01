@@ -1828,6 +1828,7 @@ class HeaderControlState extends State<HeaderControl>
         title: title,
         subtitle: subtitle,
         actions: items,
+        inlineActions: isFullScreen && !isPortrait,
         subactions: showFSActionItem ? _buildSubactions() : null,
       ),
     );

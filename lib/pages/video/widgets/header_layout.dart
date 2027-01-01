@@ -17,8 +17,8 @@
 
 import 'package:flutter/widgets.dart';
 
-/// Header groups keep their native hit regions. Titles and metadata are given
-/// their own readable line instead of painting beneath a scaled action row.
+/// Header groups keep their native hit regions. In landscape full screen the
+/// action row owns its natural width and the title uses only leftover space.
 class HeaderLayout extends StatelessWidget {
   const HeaderLayout({
     super.key,
@@ -27,6 +27,7 @@ class HeaderLayout extends StatelessWidget {
     required this.subtitle,
     required this.actions,
     this.subactions,
+    this.inlineActions = false,
   });
 
   final Widget? leading;
@@ -34,6 +35,37 @@ class HeaderLayout extends StatelessWidget {
   final Widget? subtitle;
   final Widget actions;
   final Widget? subactions;
+  final bool inlineActions;
+
+  Widget _titleColumn() => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [?title, ?subtitle],
+  );
+
+  Widget _inlineTitleAndActions() => LayoutBuilder(
+    builder: (context, constraints) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              heightFactor: 1,
+              child: _titleColumn(),
+            ),
+          ),
+        ),
+        ConstrainedBox(
+          // The outer row already reserved the leading controls. Give the
+          // actions that entire remaining width before laying out the title.
+          constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+          child: actions,
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => Column(
@@ -41,20 +73,21 @@ class HeaderLayout extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Row(
+        crossAxisAlignment: inlineActions
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
         children: [
           ?leading,
           Expanded(
             child: title == null
                 ? actions
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [?title, ?subtitle],
-                  ),
+                : inlineActions
+                ? _inlineTitleAndActions()
+                : _titleColumn(),
           ),
         ],
       ),
-      if (title != null) actions,
+      if (title != null && !inlineActions) actions,
       ?subactions,
     ],
   );
