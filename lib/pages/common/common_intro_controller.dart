@@ -11,6 +11,7 @@ import 'package:PiliPlus/models_new/video/video_detail/data.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart';
 import 'package:PiliPlus/models_new/video/video_detail/stat_detail.dart';
 import 'package:PiliPlus/models_new/video/video_tag/data.dart';
+import 'package:PiliPlus/pages/common/favorite_folder_feedback.dart';
 import 'package:PiliPlus/pages/common/online_count_poller.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/triple_mixin.dart';
@@ -210,21 +211,28 @@ mixin FavMixin on TripleMixin {
     return res;
   }
 
-  int get favFolderId {
-    if (this.quickFavId != null) {
-      return this.quickFavId!;
+  int? get favFolderId {
+    final cachedId = this.quickFavId;
+    if (cachedId != null && cachedId > 0) {
+      return cachedId;
+    }
+    final list = favFolderData.value.list;
+    final fallback = list?.firstWhereOrNull((e) => e.id > 0);
+    if (list == null || fallback == null) {
+      return null;
     }
     final quickFavId = Pref.quickFavId;
-    final list = favFolderData.value.list!;
     if (quickFavId != null) {
-      final folderInfo = list.firstWhereOrNull((e) => e.id == quickFavId);
+      final folderInfo = list.firstWhereOrNull(
+        (e) => e.id > 0 && e.id == quickFavId,
+      );
       if (folderInfo != null) {
         return this.quickFavId = quickFavId;
       } else {
         GStorage.setting.delete(SettingBoxKey.quickFavId);
       }
     }
-    return this.quickFavId = list.first.id;
+    return this.quickFavId = fallback.id;
   }
 
   // 收藏
@@ -254,34 +262,55 @@ mixin FavMixin on TripleMixin {
     // 收藏至默认文件夹
     if (isQuick) {
       SmartDialog.showLoading(msg: '请求中');
-      queryVideoInFolder().then((res) async {
-        if (res.isSuccess) {
-          final hasFav = this.hasFav.value;
-          final result = hasFav
+      LoadingState<void>? result;
+      String? message;
+      bool hasFav = false;
+      try {
+        final res = await queryVideoInFolder();
+        if (!res.isSuccess) return;
+
+        hasFav = this.hasFav.value;
+        final addId = hasFav ? null : favFolderId;
+        if (!hasFav && addId == null) {
+          message = '未找到可用收藏夹';
+        } else {
+          message = addId == null
+              ? '取消收藏成功'
+              : favoriteFolderFeedback(
+                  {
+                    for (final f in favFolderData.value.list ?? [])
+                      f.id: f.title,
+                  },
+                  added: [addId],
+                );
+          result = hasFav
               ? await FavHttp.unfavAll(rid: rid, type: type)
               : await FavHttp.favVideo(
                   resources: '$rid:$type',
-                  addIds: favFolderId.toString(),
+                  addIds: addId.toString(),
                 );
-          SmartDialog.dismiss();
-          if (result.isSuccess) {
-            updateFavCount(hasFav ? -1 : 1);
-            this.hasFav.toggle();
-            SmartDialog.showToast('${hasFav ? '取消' : ''}收藏成功');
-          } else {
-            result.toast();
-          }
-        } else {
-          SmartDialog.dismiss();
         }
-      });
+      } finally {
+        SmartDialog.dismiss();
+      }
+      if (result == null) {
+        if (message != null) SmartDialog.showToast(message);
+      } else if (result.isSuccess) {
+        updateFavCount(hasFav ? -1 : 1);
+        this.hasFav.toggle();
+        if (message != null) SmartDialog.showToast(message);
+      } else {
+        result.toast();
+      }
       return;
     }
 
-    List<int?> addMediaIdsNew = [];
-    List<int?> delMediaIdsNew = [];
+    final addMediaIdsNew = <int>[];
+    final delMediaIdsNew = <int>[];
+    final folderTitles = <int, String>{};
     try {
       for (final i in favFolderData.value.list!) {
+        folderTitles[i.id] = i.title;
         bool isFaved = favIds?.contains(i.id) == true;
         if (i.favState == 1) {
           if (!isFaved) {
@@ -311,7 +340,13 @@ mixin FavMixin on TripleMixin {
         updateFavCount(newVal ? 1 : -1);
         hasFav.value = newVal;
       }
-      SmartDialog.showToast('${newVal ? '' : '取消'}收藏成功');
+      SmartDialog.showToast(
+        favoriteFolderFeedback(
+          folderTitles,
+          added: addMediaIdsNew,
+          removed: delMediaIdsNew,
+        ),
+      );
     } else {
       result.toast();
     }
