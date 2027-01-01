@@ -2,7 +2,7 @@ name: PiliPlus integrated unsigned ARM64 checks
 run-name: ${{ github.ref_name }} · ${{ github.sha }}
 on:
   push:
-    branches: [ci/piliplus-android-upstream5792]
+    branches: [ci/piliplus-android-release5812]
 permissions:
   contents: read
 concurrency:
@@ -13,13 +13,14 @@ jobs:
     if: >-
       github.repository == 'qwe795138426/PiliPlus' && github.repository_id == '1491139921' &&
       github.actor_id == '40311028' && github.event.sender.id == 40311028 &&
-      github.ref == 'refs/heads/ci/piliplus-android-upstream5792' && github.event.created &&
+      github.ref == 'refs/heads/ci/piliplus-android-release5812' && github.event.created &&
       !github.event.deleted && !github.event.forced && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 85
     defaults:
       run:
         shell: bash
+        working-directory: product
     env:
       CI: 'true'
       FLUTTER_SUPPRESS_ANALYTICS: 'true'
@@ -29,16 +30,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
+          path: control
           persist-credentials: false
           fetch-depth: 0
+      - name: Check out the approved product separately from the CI controller
+        working-directory: control
+        run: git worktree add --detach "$GITHUB_WORKSPACE/product" 508377b0c3c10fcc1012f11754e3b8363a7b8633
       - name: Check exact inputs and bootstrap pinned tools
         run: |
-          python3 -B .ci/pili5695/checks.py inputs
+          python3 -B ../control/.ci/pili5695/checks.py inputs
           bash .ci/pili5695/bootstrap.sh
       - name: Restore locked dependencies and apply Android SDK patches
         run: |
           flutter --no-version-check --version --machine > "$RUNNER_TEMP/flutter-version.json"
-          python3 -B .ci/pili5695/checks.py sdk
+          python3 -B ../control/.ci/pili5695/checks.py sdk
           python3 -B .ci/pili5695/deps.py
           git diff --exit-code --quiet
       - name: Install and verify Linux dependencies for cnativeapi
@@ -49,23 +54,23 @@ jobs:
           pkg-config --cflags gtk+-3.0 x11 xi
           pkg-config --libs gtk+-3.0 x11 xi
       - name: Offline transport probes and real Flutter integration suites
-        run: python3 -B .ci/pili5695/checks.py tests
+        run: python3 -B ../control/.ci/pili5695/checks.py tests
       - name: Full analysis
-        run: python3 -B .ci/pili5695/checks.py analysis
+        run: python3 -B ../control/.ci/pili5695/checks.py analysis
       - name: Build and verify unsigned ARM64 only
         id: arm
         run: |
-          python3 -B .ci/pili5695/checks.py unsigned
+          python3 -B ../control/.ci/pili5695/checks.py unsigned
           code=$(git rev-list --count HEAD)
           echo "code=$code" >> "$GITHUB_OUTPUT"
           flutter --no-version-check build apk --release --no-pub --target-platform android-arm64 --split-per-abi \
-            --build-number="$code" --dart-define=pili.name=2.2.2-dafeiyu --dart-define="pili.code=$code" \
-            --dart-define="pili.hash=$GITHUB_SHA" --dart-define="pili.time=$(git show -s --format=%ct HEAD)"
-          python3 -B .ci/pili5695/checks.py receipt
+            --build-name=2.2.2-dafeiyu --build-number="$code" --dart-define=pili.name=2.2.2-dafeiyu --dart-define="pili.code=$code" \
+            --dart-define="pili.hash=$(git rev-parse HEAD)" --dart-define="pili.time=$(git show -s --format=%ct HEAD)"
+          python3 -B ../control/.ci/pili5695/checks.py receipt
       - name: Candidate (no keys, no release)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: unsigned-upstream5792-${{ github.sha }}-${{ github.run_attempt }}
+          name: unsigned-release5812-${{ github.sha }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/delivery/PiliPlus-${{ steps.arm.outputs.code }}-arm64-v8a-unsigned.apk
             ${{ runner.temp }}/delivery/receipt.json

@@ -12,20 +12,43 @@ import zipfile
 
 from deps import check, digest
 
-REF = 'refs/heads/ci/piliplus-android-upstream5792'
-PARENT = 'e01d5a8722f8e04f14ea8d089751a17da176df57'
+REF = 'refs/heads/ci/piliplus-android-release5812'
+CONTROL = Path(__file__).resolve().parents[2]
+PRODUCT = '508377b0c3c10fcc1012f11754e3b8363a7b8633'
+PRODUCT_TREE = '797b43181289fbedcff2ef6b6f9b035d127c41e0'
+PARENTS = ['bad145c88e6a27acd7523a55c3602e4fe77b9361']
 UPSTREAM = '948adfe5bddb566b1e4c3edebd8ae926882aa534'
-EXPECTED = 'b4139f4b2b8ad88cfb1865e1bd634416b1764e817c0b9a833cd816a6092b3fe1'
+UPSTREAM_REFERENCE = 'b730398380aaa00cd7672fd7fb5f45929a8449bb'
+EXPECTED = '3b59fc25caf74599e80ff1d83a29c41a9e08db3eac6b520ae11b2ad0904edc3d'
 # 108 non-recommendation viewports from run 52620198721 + 14 from 13ff3272.
 VIEWPORTS = '6e70f0772a1478b528e503d5dd402c4aa6cf38404a2510b8fa6f8d36c1ce74c7'
 VISUAL = {
     'visual_5681/search_dense': 5, 'visual_5681/search_flow': 27,
-    'visual_5681/recommend_flow': 7, 'pages/rcmd/navigation_scroll': 16,
+    'visual_5681/recommend_flow': 7, 'pages/rcmd/navigation_scroll': 19,
     'visual_5681/discovery': 23, 'visual_5681/library': 5,
     'visual_5681/foundation': 11, 'visual_5681/playback': 18,
     'visual_5681/reply_narrow': 7,
 }
+PORTRAIT_VIEWPORTS = {
+    'portrait-candidate-393.png': (393, 864),
+    'portrait-candidate-320-scale2.png': (320, 820),
+    'portrait-candidate-320-shallow.png': (320, 820),
+    'portrait-candidate-320-more.png': (320, 820),
+    'portrait-candidate-landscape.png': (720, 500),
+}
 BEHAVIOR = {
+    'pages/favorite_folder_feedback': 11,
+    'integration/favorite_folder_feedback': 10,
+    'integration/live_block_rcmd_overlap': 2,
+    'pages/rcmd/refresh_pagination': 10,
+    'pages/history_search/history_delete_race': 7,
+    'pages/msg_feed_top/like_me_pagination': 12,
+    'plugin/pl_player/portrait_controls': 5,
+    'plugin/playback_path': 72,
+    'plugin/playback_visibility': 9,
+    'plugin/playback_retry': 3,
+    'plugin/playback_route': 3,
+    'plugin/playback_session': 7,
     'utils/accounts/refresh': 7,
     'utils/accounts/deleted_account': 12,
     'pages/login/login_lifecycle': 5,
@@ -139,7 +162,7 @@ def tests():
     with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp:
         for name, expected in PLAN.items():
             path = f'test/{name}_test.dart'
-            report = Path(tmp) / (Path(name).name + '.jsonl')
+            report = Path(tmp) / (name.replace('/', '__') + '.jsonl')
             check(not report.exists(), 'stale report')
             print(f'Running {path} ({expected})', flush=True)
             result = subprocess.run(['flutter', '--no-version-check', 'test', '--no-pub', '-j', '1',
@@ -159,7 +182,7 @@ def tests():
     check(counts == PLAN, 'incomplete test set; no build')
     check_captures(COUNTS.parent)
     results_path().write_text(json.dumps({'passed': counts, 'probes': sorted(PROBES)}))
-    print('Passed:', sum(counts.values()), 'Flutter tests, 122 captures')
+    print('Passed:', sum(counts.values()), 'Flutter tests, 122 legacy + 5 portrait captures')
 
 
 def analysis():
@@ -210,29 +233,36 @@ def check_captures(folder):
                    ('byline-light-520-16', 520), ('search-150-520', 520)]:
         required[tag + '.png'] = (w, 780)
     images = sorted(folder.glob('*.png'))
-    manifest = []
+    manifest, portrait = [], {}
     for image in images:
         with image.open('rb') as stream:
             header = stream.read(24)
         check(header[:8] == b'\x89PNG\r\n\x1a\n' and header[12:16] == b'IHDR', 'bad PNG')
         size = int.from_bytes(header[16:20]), int.from_bytes(header[20:24])
+        if image.name in PORTRAIT_VIEWPORTS:
+            portrait[image.name] = size
+            continue
         if image.name in required:
             check(required[image.name] == size, 'wrong viewport')
         manifest.append(f'{image.name} {size[0]}x{size[1]}\n')
-    check(len(images) == 122 and digest(''.join(manifest).encode()) == VIEWPORTS,
-          'unexpected capture names or sizes')
+    check(len(manifest) == 122 and digest(''.join(manifest).encode()) == VIEWPORTS,
+          'unexpected legacy capture names or sizes')
+    check(portrait == PORTRAIT_VIEWPORTS, 'missing or wrong portrait viewport')
 
 
 def version_code():
     check(output('git', 'rev-parse', '--is-shallow-repository') == 'false', 'full history required')
     code = int(output('git', 'rev-list', '--count', 'HEAD'))
-    check(code == 5792 and output('git', 'show', '-s', '--format=%P', 'HEAD') == f'{PARENT} {UPSTREAM}',
-          'unexpected version or parent')
+    check(code == 5812 and output('git', 'rev-parse', 'HEAD') == PRODUCT
+          and output('git', 'rev-parse', 'HEAD^{tree}') == PRODUCT_TREE
+          and output('git', 'show', '-s', '--format=%P', 'HEAD').split() == PARENTS
+          and output('git', 'show', '-s', '--format=%ct', 'HEAD') == '1798822820', 'unexpected product')
     return code
 
 
 def unsigned():
     verified_results()
+    subprocess.run(['git', 'diff', '--exit-code', '--quiet', 'HEAD'], check=True)
     # Remove the full key reader and signing DSL only from the runner copy.
     check(digest(APP.read_bytes()) == '2808903b4f9de0e9578787b40399306810d26e40255eeb4a15475bd39712de05',
           'unexpected Android configuration')
@@ -271,6 +301,7 @@ def receipt():
     outputs = list(Path('build/app/outputs/flutter-apk').glob('*.apk'))
     check(len(outputs) == 1 and outputs[0].name == 'app-arm64-v8a-release.apk', 'unexpected output')
     apk = outputs[0]
+    check(0 < apk.stat().st_size <= 32 * 1024 * 1024, 'APK exceeds single-artifact size envelope')
     tools = Path(os.environ['ANDROID_HOME'])/'build-tools/37.0.0'
     code = version_code()
     native = inspect_apk(apk)
@@ -282,19 +313,21 @@ def receipt():
           and "native-code: 'arm64-v8a'" in [line.strip() for line in meta.splitlines()]
           and 'application-debuggable' not in meta and "minSdkVersion:'24'" in meta and "targetSdkVersion:'37'" in meta,
           'unexpected package, SDK, version or debuggability')
-    sha = os.environ['GITHUB_SHA']
+    sha = output('git', 'rev-parse', 'HEAD')
     delivery = Path(os.environ['RUNNER_TEMP'])/'delivery'
     delivery.mkdir()
     out = delivery/f'PiliPlus-{code}-arm64-v8a-unsigned.apk'
     shutil.copyfile(apk, out)
     with out.open('rb') as stream:
         checksum = hashlib.file_digest(stream, 'sha256').hexdigest()
-    data = {'repo': os.environ['GITHUB_REPOSITORY'], 'branch': os.environ['GITHUB_REF_NAME'], 'commit': sha,
+    data = {'repo': os.environ['GITHUB_REPOSITORY'], 'control_branch': os.environ['GITHUB_REF_NAME'],
+            'control_commit': os.environ['GITHUB_SHA'], 'control_tree': output('git', '-C', CONTROL, 'rev-parse', 'HEAD^{tree}'),
+            'commit': sha, 'commit_time': int(output('git', 'show', '-s', '--format=%ct', 'HEAD')),
             'tree': output('git', 'rev-parse', 'HEAD^{tree}'), 'run': os.environ['GITHUB_RUN_ID'],
             'attempt': os.environ['GITHUB_RUN_ATTEMPT'], 'input_sha256': EXPECTED, **results,
-            'parent': PARENT, 'upstream': UPSTREAM,
+            'parents': PARENTS, 'upstream': UPSTREAM, 'upstream_reference': UPSTREAM_REFERENCE,
             'pubspec_lock_sha256': digest(Path('pubspec.lock').read_bytes()),
-            'viewport_sha256': VIEWPORTS, 'visual_counts': VISUAL,
+            'viewport_sha256': VIEWPORTS, 'visual_counts': VISUAL, 'portrait_viewports': PORTRAIT_VIEWPORTS,
             'png_sha256': {p.name: digest(p.read_bytes()) for p in sorted(COUNTS.parent.glob('*.png'))},
             'version_code': code, 'zipalign_4': True, 'package': meta.splitlines()[0], 'abi': 'arm64-v8a', 'libraries': native, 'signed': False,
             'gradle_overlay': {str(p): digest(p.read_bytes()) for p in [APP, WRAPPER]},
@@ -309,8 +342,14 @@ def receipt():
 
 
 if __name__ == '__main__':
-    head = output('git', 'rev-parse', 'HEAD')
+    head = output('git', '-C', CONTROL, 'rev-parse', 'HEAD')
     identity(os.environ, json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text()), head)
+    check(output('git', '-C', CONTROL, 'show', '-s', '--format=%P', 'HEAD') == PRODUCT,
+          'unexpected control parent')
+    check(output('git', '-C', CONTROL, 'diff', '--name-only', PRODUCT, 'HEAD').splitlines() ==
+          ['.ci/pili5695/checks.py', '.github/workflows/pili-5695.yml'], 'unexpected control changes')
+    subprocess.run(['git', '-C', CONTROL, 'diff', '--exit-code', '--quiet', 'HEAD'], check=True)
+    print('CI controller:', head, 'product:', PRODUCT)
     print('Full-history versionCode:', version_code())
     if sys.argv[1] in ('inputs', 'tests', 'unsigned'):
         inputs(EXPECTED)
